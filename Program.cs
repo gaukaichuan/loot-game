@@ -176,7 +176,7 @@ app.MapGet("/api/collection", (Player player) =>
     return Results.Ok(list);
 });
 
-// ---------- ACHIEVEMENTS (FIXED SYNTAX) ----------
+// ---------- ACHIEVEMENTS ----------
 app.MapGet("/api/achievements", (Player player) =>
 {
     var unlocked = player.UnlockedAchievements;
