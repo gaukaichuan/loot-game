@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using LootGame.Models;
 
 namespace LootGame.Services;
 
