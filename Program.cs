@@ -3,22 +3,21 @@ using LootGame.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Railway provides the PORT environment variable. Default to 8080 if not found.
 string port = Environment.GetEnvironmentVariable("PORT") ?? "8080";
 builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 
-// Register our game services as Singletons (shared across all web requests)
 builder.Services.AddSingleton<Player>();
 builder.Services.AddSingleton<LootGenerator>();
 
 var app = builder.Build();
 
-// Serve the HTML frontend
+// ⬇️ THIS is the fix. DefaultFiles MUST come BEFORE StaticFiles.
+// It rewrites "/" -> "/index.html" so the static middleware can find it.
+app.UseDefaultFiles();
 app.UseStaticFiles();
 
 // --- API ENDPOINTS ---
-
-app.MapGet("/api/status", (Player player) => 
+app.MapGet("/api/status", (Player player) =>
     Results.Ok(new { player.Gold, InventoryCount = player.Inventory.Count }));
 
 app.MapGet("/api/inventory", (Player player) => Results.Ok(player.Inventory));
@@ -37,7 +36,7 @@ app.MapPost("/api/open", (Player player, LootGenerator generator) =>
 app.MapPost("/api/sell/{index}", (int index, Player player) =>
 {
     Item? sold = player.SellItem(index);
-    return sold != null 
+    return sold != null
         ? Results.Ok(new { message = $"Sold {sold.Name} for {sold.Value}g!", item = sold })
         : Results.BadRequest(new { error = "Invalid item index." });
 });
@@ -46,9 +45,12 @@ app.MapPost("/api/sellall", (Player player) =>
 {
     if (player.Inventory.Count == 0)
         return Results.BadRequest(new { error = "Inventory is empty." });
-    
+
     int earned = player.SellAll();
     return Results.Ok(new { message = $"Sold all items for {earned}g!", totalEarned = earned });
 });
+
+// ⬇️ Safety net: any unknown non-API URL serves the game page (SPA-friendly).
+app.MapFallbackToFile("index.html");
 
 app.Run();
