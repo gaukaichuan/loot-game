@@ -9,52 +9,52 @@ public class LootGenerator
 {
     private readonly Dictionary<Rarity, int> _weights = new()
     {
-        { Rarity.Common, 60 }, { Rarity.Rare, 25 }, { Rarity.Gold, 10 },
-        { Rarity.Mythic, 4 }, { Rarity.Mysterious, 1 }
+        { Rarity.Common, 50 }, { Rarity.Uncommon, 25 }, { Rarity.Rare, 15 },
+        { Rarity.Epic, 7 }, { Rarity.Legendary, 2.5 }, { Rarity.Mythic, 0.5 }
     };
 
     private readonly Dictionary<Rarity, int> _values = new()
     {
-        { Rarity.Common, 10 }, { Rarity.Rare, 50 }, { Rarity.Gold, 250 },
-        { Rarity.Mythic, 1200 }, { Rarity.Mysterious, 5000 }
+        { Rarity.Common, 10 }, { Rarity.Uncommon, 50 }, { Rarity.Rare, 250 },
+        { Rarity.Epic, 1000 }, { Rarity.Legendary, 5000 }, { Rarity.Mythic, 25000 }
     };
 
     private readonly Dictionary<Rarity, string> _emojis = new()
     {
-        { Rarity.Common, "⚪" }, { Rarity.Rare, "🔵" }, { Rarity.Gold, "🟡" },
-        { Rarity.Mythic, "🟣" }, { Rarity.Mysterious, "🔴" }
+        { Rarity.Common, "⚪" }, { Rarity.Uncommon, "🟢" }, { Rarity.Rare, "🔵" },
+        { Rarity.Epic, "🟣" }, { Rarity.Legendary, "🟡" }, { Rarity.Mythic, "🔴" }
     };
 
     private readonly Dictionary<Rarity, string[]> _lootTable = new()
     {
         { Rarity.Common, new[] { "Rusty Dagger", "Wooden Shield", "Torn Cloak", "Stale Bread", "Copper Coin" } },
-        { Rarity.Rare, new[] { "Steel Sword", "Iron Helm", "Silver Ring", "Health Potion", "Leather Boots" } },
-        { Rarity.Gold, new[] { "Enchanted Staff", "Mithril Chainmail", "Ruby Amulet", "Golden Chalice", "Phoenix Feather" } },
-        { Rarity.Mythic, new[] { "Dragonbone Axe", "Crown of Stars", "Voidwalker Boots", "Soulreaver Blade", "Aegis of Light" } },
-        { Rarity.Mysterious, new[] { "Echo of the Ancients", "Tear of the Cosmos", "Fragment of the Void", "Whispering Orb", "Chronos Shard" } }
+        { Rarity.Uncommon, new[] { "Iron Sword", "Leather Armor", "Silver Ring", "Health Potion", "Wolf Pelt" } },
+        { Rarity.Rare, new[] { "Steel Longsword", "Mithril Helm", "Ruby Amulet", "Elven Bow", "Magic Scroll" } },
+        { Rarity.Epic, new[] { "Enchanted Staff", "Dragon Scale Mail", "Phoenix Feather", "Void Crystal", "Soul Gem" } },
+        { Rarity.Legendary, new[] { "Excalibur", "Crown of Kings", "Aegis of Light", "Thunder God's Hammer", "Immortal's Heart" } },
+        { Rarity.Mythic, new[] { "Echo of the Ancients", "Tear of the Cosmos", "Fragment of the Void", "Chronos Shard", "Godslayer Blade" } }
     };
 
     private readonly Random _random = new();
 
-    public Item GenerateLoot(ChestType chest = ChestType.Wooden)
+    public Item GenerateLoot(LocationId location)
     {
-        var minRarity = ChestTypeData.MinRarity[chest];
-        int minIndex = (int)minRarity;
+        var locDef = Locations.All.First(l => l.Id == location);
+        int minIndex = (int)locDef.MinRarity;
 
-        // Filter weights to only include rarities >= minRarity
         var filteredWeights = _weights
             .Where(kvp => (int)kvp.Key >= minIndex)
             .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
 
-        int totalWeight = filteredWeights.Values.Sum();
-        int roll = _random.Next(totalWeight);
-        int cumulative = 0;
+        double totalWeight = filteredWeights.Values.Sum();
+        double roll = _random.NextDouble() * totalWeight;
+        double cumulative = 0;
 
-        Rarity rolledRarity = minRarity;
+        Rarity rolledRarity = locDef.MinRarity;
         foreach (var kvp in filteredWeights)
         {
             cumulative += kvp.Value;
-            if (roll < cumulative)
+            if (roll <= cumulative)
             {
                 rolledRarity = kvp.Key;
                 break;
