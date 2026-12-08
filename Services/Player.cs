@@ -1,214 +1,196 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using LootGame.Models;
+using LootGame.Services;
 
-namespace LootGame.Services;
+var builder = WebApplication.CreateBuilder(args);
 
-public class Player
+string port = Environment.GetEnvironmentVariable("PORT") ?? "8080";
+builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+
+builder.Services.AddSingleton<Database>();
+builder.Services.AddSingleton<Player>();
+builder.Services.AddSingleton<LootGenerator>();
+
+var app = builder.Build();
+
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
+// ---------- STATUS ----------
+app.MapGet("/api/status", (Player player, LootGenerator generator) =>
 {
-    private readonly Database _db;
-    private GameState _state;
-    private DateTime _sessionStart = DateTime.UtcNow;
-    private readonly Random _eventRandom = new();
-
-    public Player(Database db)
+    player.UpdatePassiveGold();
+    player.ProcessAutoOpen(generator);
+    var offline = player.ConsumeOfflineEarnings();
+    return Results.Ok(new
     {
-        _db = db;
-        _state = db.Load();
-        ApplyOfflineEarnings();
-    }
+        player.Gold,
+        InventoryCount = player.Inventory.Count,
+        player.GoldPerSecond,
+        player.SellMultiplier,
+        player.AutoSellCommon,
+        player.AutoOpenLevel,
+        player.CurrentLocation,
+        OfflineEarned = offline.earned,
+        OfflineSeconds = offline.seconds
+    });
+});
 
-    // --- Public properties ---
-    public int Gold => _state.Gold;
-    public int GoldPerSecond => _state.GoldPerSecond;
-    public double SellMultiplier => _state.SellMultiplier;
-    public int AutoOpenLevel => _state.AutoOpenLevel;
-    public string ActiveEvent => _state.ActiveEvent;
-    public DateTime EventEndTime => _state.EventEndTime;
-    public LocationId CurrentLocation => _state.CurrentLocation;
-    public List<LocationId> UnlockedLocations => _state.UnlockedLocations;
-    
-    // FIX: Added this missing property that Program.cs was looking for
-    public bool AutoSellCommon => _state.AutoSellCommon; 
-    
-    public IReadOnlyList<Item> Inventory => _state.Inventory;
-    public int ChestsOpened => _state.ChestsOpened;
-    public long TotalGoldEarned => _state.TotalGoldEarned;
-    public int TotalItemsSold => _state.TotalItemsSold;
-    public double TimePlayedSeconds => _state.TimePlayedSeconds + (DateTime.UtcNow - _sessionStart).TotalSeconds;
-    public IReadOnlyDictionary<string, CollectionEntry> Collection => _state.Collection;
-    public IReadOnlyDictionary<string, DateTime> UnlockedAchievements => _state.UnlockedAchievements;
+// ---------- INVENTORY ----------
+app.MapGet("/api/inventory", (Player player) => Results.Ok(player.Inventory));
 
-    // --- Offline earnings ---
-    private (int earned, double seconds) _offlineEarnings = (0, 0);
-    public (int earned, double seconds) ConsumeOfflineEarnings() { var r = _offlineEarnings; _offlineEarnings = (0, 0); return r; }
-
-    private void ApplyOfflineEarnings()
+// ---------- LOOT ----------
+app.MapPost("/api/open", (Player player) =>
+{
+    try
     {
-        var now = DateTime.UtcNow;
-        var secs = Math.Min((now - _state.LastSeen).TotalSeconds, 28800); // Cap at 8 hours
-        if (secs > 5 && _state.GoldPerSecond > 0)
-        {
-            int earned = (int)(secs * _state.GoldPerSecond);
-            _state.Gold += earned; _state.TotalGoldEarned += earned;
-            _offlineEarnings = (earned, secs);
-        }
-        _state.LastTick = now; _state.LastSeen = now;
+        var item = player.OpenChest();
+        var newAchievements = player.CheckAchievements();
+        return Results.Ok(new { item, newAchievements });
     }
-
-    public void UpdatePassiveGold()
+    catch (InvalidOperationException ex)
     {
-        CheckAndTriggerEvents(); 
-        var now = DateTime.UtcNow;
-        var secs = (now - _state.LastTick).TotalSeconds;
-        if (secs >= 1)
-        {
-            int gps = _state.GoldPerSecond;
-            if (_state.ActiveEvent == "Bonanza") gps *= 3; 
-            int earned = (int)(secs * gps);
-            _state.Gold += earned; _state.TotalGoldEarned += earned;
-            _state.LastTick = now;
-        }
-        _state.LastSeen = now;
+        return Results.BadRequest(new { error = ex.Message });
     }
+});
 
-    private void Save() => _db.Save(_state);
+app.MapPost("/api/sell/{index}", (int index, Player player) =>
+{
+    var sold = player.SellItem(index);
+    return sold != null
+        ? Results.Ok(new { message = $"Sold {sold.Name}!", value = (int)(sold.Value * player.SellMultiplier) })
+        : Results.BadRequest(new { error = "Invalid item." });
+});
 
-    // --- Locations ---
-    public bool CanUnlock(LocationId locId)
+app.MapPost("/api/sellall", (Player player) =>
+{
+    if (player.Inventory.Count == 0)
+        return Results.BadRequest(new { error = "Inventory empty." });
+    int earned = player.SellAll();
+    return Results.Ok(new { message = $"Sold everything for {earned}g!", totalEarned = earned });
+});
+
+// ---------- UPGRADES ----------
+app.MapGet("/api/upgrades", (Player player) =>
+{
+    player.UpdatePassiveGold();
+    var auto = player.GetAutoCollectorInfo();
+    var merch = player.GetMerchantSkillInfo();
+    var autoOpen = player.GetAutoOpenInfo();
+    return Results.Ok(new
     {
-        var loc = Locations.All.First(l => l.Id == locId);
-        return !_state.UnlockedLocations.Contains(locId) && _state.Gold >= loc.UnlockCost;
-    }
+        autoCollector = new { cost = auto.cost, nextGps = auto.nextGps },
+        merchantSkill = new { cost = merch.cost, nextMult = merch.nextMult },
+        autoOpen = new { cost = autoOpen.cost, nextInterval = autoOpen.nextInterval }
+    });
+});
 
-    public bool UnlockLocation(LocationId locId)
+app.MapPost("/api/upgrade/auto", (Player player) =>
+    player.BuyAutoCollector()
+        ? Results.Ok(new { message = "Auto-Collector upgraded!", gps = player.GoldPerSecond })
+        : Results.BadRequest(new { error = "Not enough gold." }));
+
+app.MapPost("/api/upgrade/merchant", (Player player) =>
+    player.BuyMerchantSkill()
+        ? Results.Ok(new { message = "Merchant Skill upgraded!", mult = player.SellMultiplier })
+        : Results.BadRequest(new { error = "Not enough gold." }));
+
+app.MapPost("/api/upgrade/autoopen", (Player player) =>
+    player.BuyAutoOpen()
+        ? Results.Ok(new { message = "Auto-Opener upgraded!", level = player.AutoOpenLevel })
+        : Results.BadRequest(new { error = "Not enough gold." }));
+
+app.MapPost("/api/autosell", (bool enabled, Player player) =>
+{
+    player.SetAutoSellCommon(enabled);
+    return Results.Ok(new { enabled });
+});
+
+// ---------- EVENTS ----------
+app.MapGet("/api/event", (Player player) =>
+{
+    player.CheckAndTriggerEvents();
+    return Results.Ok(new
     {
-        UpdatePassiveGold();
-        if (!CanUnlock(locId)) return false;
-        var loc = Locations.All.First(l => l.Id == locId);
-        _state.Gold -= loc.UnlockCost;
-        _state.UnlockedLocations.Add(locId);
-        _state.CurrentLocation = locId;
-        Save();
-        return true;
-    }
+        activeEvent = player.ActiveEvent,
+        endTime = player.EventEndTime,
+        timeLeft = Math.Max(0, (player.EventEndTime - DateTime.UtcNow).TotalSeconds)
+    });
+});
 
-    public void SetCurrentLocation(LocationId locId)
+// ---------- LOCATIONS ----------
+app.MapGet("/api/locations", (Player player) =>
+{
+    player.UpdatePassiveGold();
+    var unlocked = player.UnlockedLocations;
+    var list = Locations.All.Select(loc => new
     {
-        if (_state.UnlockedLocations.Contains(locId))
-        {
-            _state.CurrentLocation = locId;
-            Save();
-        }
-    }
+        loc.Id,
+        loc.Name,
+        loc.Icon,
+        loc.UnlockCost,
+        loc.MinRarity,
+        isUnlocked = unlocked.Contains(loc.Id),
+        isCurrent = player.CurrentLocation == loc.Id,
+        canUnlock = player.CanUnlock(loc.Id)
+    });
+    return Results.Ok(list);
+});
 
-    // --- Chest Opening ---
-    public Item OpenChest()
+app.MapPost("/api/location/unlock", (LocationId locationId, Player player) =>
+{
+    if (player.UnlockLocation(locationId))
+        return Results.Ok(new { message = "Location Unlocked!" });
+    return Results.BadRequest(new { error = "Cannot unlock." });
+});
+
+app.MapPost("/api/location/travel", (LocationId locationId, Player player) =>
+{
+    player.SetCurrentLocation(locationId);
+    return Results.Ok(new { message = "Traveled!" });
+});
+
+// ---------- STATS ----------
+app.MapGet("/api/stats", (Player player) =>
+{
+    player.UpdatePassiveGold();
+    return Results.Ok(new
     {
-        int cost = 50; 
-        UpdatePassiveGold();
-        if (_state.Gold < cost) throw new InvalidOperationException("Not enough gold");
-        
-        _state.Gold -= cost;
-        _state.ChestsOpened++;
-        var item = new LootGenerator().GenerateLoot(_state.CurrentLocation);
-        AddItem(item);
-        CheckAchievements();
-        return item;
-    }
+        chestsOpened = player.ChestsOpened,
+        totalGoldEarned = player.TotalGoldEarned,
+        totalItemsSold = player.TotalItemsSold,
+        timePlayedSeconds = player.TimePlayedSeconds,
+        uniqueItemsDiscovered = player.Collection.Count
+    });
+});
 
-    public void ProcessAutoOpen(LootGenerator generator)
+// ---------- COLLECTION ----------
+app.MapGet("/api/collection", (Player player) =>
+{
+    var list = player.Collection.Select(kvp => new
     {
-        if (_state.AutoOpenLevel <= 0) return;
-        var now = DateTime.UtcNow;
-        var interval = Math.Max(1, 5 - (_state.AutoOpenLevel - 1)); 
-        if ((now - _state.LastAutoOpen).TotalSeconds >= interval)
-        {
-            bool isFree = _state.ActiveEvent == "Lucky";
-            int cost = isFree ? 0 : 50; 
-            if (_state.Gold >= cost)
-            {
-                _state.Gold -= cost; _state.ChestsOpened++;
-                var item = generator.GenerateLoot(_state.CurrentLocation);
-                if (_state.ActiveEvent == "Frenzy") item.Value *= 2; 
-                AddItem(item); CheckAchievements();
-            }
-            _state.LastAutoOpen = now; Save();
-        }
-    }
+        name = kvp.Key,
+        rarity = kvp.Value.Rarity.ToString(),
+        firstFound = kvp.Value.FirstFound,
+        count = kvp.Value.Count
+    }).OrderByDescending(x => x.rarity).ThenBy(x => x.name);
+    return Results.Ok(list);
+});
 
-    // --- Inventory & Selling ---
-    public void AddItem(Item item)
+// ---------- ACHIEVEMENTS ----------
+app.MapGet("/api/achievements", (Player player) =>
+{
+    var unlocked = player.UnlockedAchievements;
+    var list = Achievements.All.Select(a => new
     {
-        if (_state.AutoSellCommon && item.Rarity == Rarity.Common)
-        {
-            int value = (int)(item.Value * _state.SellMultiplier);
-            _state.Gold += value; _state.TotalGoldEarned += value; _state.TotalItemsSold++;
-            RecordCollection(item); Save(); return;
-        }
-        _state.Inventory.Add(item); RecordCollection(item); Save();
-    }
+        a.Id,
+        a.Name,
+        a.Icon,
+        a.Description,
+        unlocked = unlocked.ContainsKey(a.Id),
+        unlockedAt = unlocked.ContainsKey(a.Id) ? unlocked[a.Id] : (DateTime?)null
+    });
+    return Results.Ok(list);
+});
 
-    private void RecordCollection(Item item)
-    {
-        if (_state.Collection.TryGetValue(item.Name, out var existing))
-            _state.Collection[item.Name] = new CollectionEntry { Rarity = item.Rarity, FirstFound = existing.FirstFound, Count = existing.Count + 1 };
-        else
-            _state.Collection[item.Name] = new CollectionEntry { Rarity = item.Rarity, FirstFound = DateTime.UtcNow, Count = 1 };
-    }
-
-    public Item? SellItem(int index)
-    {
-        UpdatePassiveGold();
-        if (index < 0 || index >= _state.Inventory.Count) return null;
-        var item = _state.Inventory[index]; _state.Inventory.RemoveAt(index);
-        int value = (int)(item.Value * _state.SellMultiplier);
-        _state.Gold += value; _state.TotalGoldEarned += value; _state.TotalItemsSold++; Save();
-        return item;
-    }
-
-    public int SellAll()
-    {
-        UpdatePassiveGold();
-        int total = (int)(_state.Inventory.Sum(i => i.Value) * _state.SellMultiplier);
-        _state.TotalItemsSold += _state.Inventory.Count; _state.Inventory.Clear();
-        _state.Gold += total; _state.TotalGoldEarned += total; Save();
-        return total;
-    }
-
-    // --- Upgrades ---
-    public (int cost, int nextGps) GetAutoCollectorInfo() => ((int)(50 * Math.Pow(1.5, _state.AutoCollectorLevel)), _state.GoldPerSecond + 1);
-    public (int cost, double nextMult) GetMerchantSkillInfo() => ((int)(200 * Math.Pow(2.0, _state.MerchantSkillLevel)), Math.Round(_state.SellMultiplier + 0.2, 1));
-    public (int cost, int nextInterval) GetAutoOpenInfo() { if (_state.AutoOpenLevel == 0) return (500, 5); return ((int)(500 * Math.Pow(1.8, _state.AutoOpenLevel)), Math.Max(1, 5 - _state.AutoOpenLevel)); }
-
-    public bool BuyAutoCollector() { UpdatePassiveGold(); var (cost, _) = GetAutoCollectorInfo(); if (_state.Gold >= cost) { _state.Gold -= cost; _state.AutoCollectorLevel++; _state.GoldPerSecond++; Save(); return true; } return false; }
-    public bool BuyMerchantSkill() { UpdatePassiveGold(); var (cost, _) = GetMerchantSkillInfo(); if (_state.Gold >= cost) { _state.Gold -= cost; _state.MerchantSkillLevel++; _state.SellMultiplier += 0.2; Save(); return true; } return false; }
-    public bool BuyAutoOpen() { UpdatePassiveGold(); var (cost, _) = GetAutoOpenInfo(); if (_state.Gold >= cost) { _state.Gold -= cost; _state.AutoOpenLevel++; _state.LastAutoOpen = DateTime.UtcNow; Save(); return true; } return false; }
-    public void SetAutoSellCommon(bool value) { _state.AutoSellCommon = value; Save(); }
-
-    // --- Events & Achievements ---
-    public void CheckAndTriggerEvents()
-    { 
-        var now = DateTime.UtcNow;
-        if (!string.IsNullOrEmpty(_state.ActiveEvent) && now > _state.EventEndTime) { _state.ActiveEvent = string.Empty; Save(); }
-        if (string.IsNullOrEmpty(_state.ActiveEvent) && (now - _state.LastEventCheck).TotalSeconds > 60) {
-            _state.LastEventCheck = now;
-            if (_eventRandom.Next(100) < 15) {
-                int t = _eventRandom.Next(3); _state.ActiveEvent = t switch { 0 => "Frenzy", 1 => "Lucky", 2 => "Bonanza", _ => "" };
-                _state.EventEndTime = _state.ActiveEvent switch { "Frenzy" => now.AddSeconds(30), "Lucky" => now.AddSeconds(45), "Bonanza" => now.AddSeconds(45), _ => now }; Save();
-            }
-        }
-    }
-
-    public List<string> CheckAchievements()
-    {
-        var newlyUnlocked = new List<string>();
-        void Unlock(string id) { if (!_state.UnlockedAchievements.ContainsKey(id)) { _state.UnlockedAchievements[id] = DateTime.UtcNow; newlyUnlocked.Add(id); } }
-        if (_state.ChestsOpened >= 1) Unlock("first_chest"); if (_state.ChestsOpened >= 100) Unlock("chestaholic_100");
-        if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Rare)) Unlock("first_rare"); if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Epic)) Unlock("first_epic");
-        if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Legendary)) Unlock("first_legendary"); if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Mythic)) Unlock("first_mythic");
-        if (_state.Gold >= 10000) Unlock("unlock_mine"); if (_state.Gold >= 1000000) Unlock("unlock_cave");
-        if (newlyUnlocked.Count > 0) Save(); return newlyUnlocked;
-    }
-}
+app.MapFallbackToFile("index.html");
+app.Run();
