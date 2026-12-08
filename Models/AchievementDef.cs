@@ -4,7 +4,7 @@ public record AchievementDef(string Id, string Name, string Icon, string Descrip
 
 public static class Achievements
 {
-    // FIX: Changed `new[]` to `new AchievementDef[]` so the compiler knows exactly what to build.
+    // MUST be "new AchievementDef[]" not "new[]"
     public static readonly AchievementDef[] All = new AchievementDef[]
     {
         new("first_chest",      "First Steps",        "📦", "Open your first chest"),
