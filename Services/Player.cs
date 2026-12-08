@@ -18,7 +18,7 @@ public class Player
         ApplyOfflineEarnings();
     }
 
-    // --- Public properties (read-only mirrors of state) ---
+    // --- Public properties ---
     public int Gold => _state.Gold;
     public int GoldPerSecond => _state.GoldPerSecond;
     public double SellMultiplier => _state.SellMultiplier;
@@ -30,7 +30,10 @@ public class Player
     public long TotalGoldEarned => _state.TotalGoldEarned;
     public int TotalItemsSold => _state.TotalItemsSold;
     public double TimePlayedSeconds => _state.TimePlayedSeconds + (DateTime.UtcNow - _sessionStart).TotalSeconds;
-    public IReadOnlyDictionary<string, (Rarity Rarity, DateTime FirstFound, int Count)> Collection => _state.Collection;
+    
+    // Updated return type to match the new CollectionEntry class
+    public IReadOnlyDictionary<string, CollectionEntry> Collection => _state.Collection;
+    
     public IReadOnlyDictionary<string, DateTime> UnlockedAchievements => _state.UnlockedAchievements;
 
     // --- Offline earnings ---
@@ -84,7 +87,6 @@ public class Player
 
     public void AddItem(Item item)
     {
-        // Auto-sell common if enabled
         if (_state.AutoSellCommon && item.Rarity == Rarity.Common)
         {
             int value = (int)(item.Value * _state.SellMultiplier);
@@ -100,15 +102,26 @@ public class Player
         Save();
     }
 
+    // UPDATED: Now uses CollectionEntry class instead of Tuple
     private void RecordCollection(Item item)
     {
         if (_state.Collection.TryGetValue(item.Name, out var existing))
         {
-            _state.Collection[item.Name] = (item.Rarity, existing.FirstFound, existing.Count + 1);
+            _state.Collection[item.Name] = new CollectionEntry 
+            { 
+                Rarity = item.Rarity, 
+                FirstFound = existing.FirstFound, 
+                Count = existing.Count + 1 
+            };
         }
         else
         {
-            _state.Collection[item.Name] = (item.Rarity, DateTime.UtcNow, 1);
+            _state.Collection[item.Name] = new CollectionEntry 
+            { 
+                Rarity = item.Rarity, 
+                FirstFound = DateTime.UtcNow, 
+                Count = 1 
+            };
         }
     }
 
