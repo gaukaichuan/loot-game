@@ -1,154 +1,54 @@
-using System;
-using System.Threading;
 using LootGame.Models;
 using LootGame.Services;
 
-namespace LootGame;
+var builder = WebApplication.CreateBuilder(args);
 
-class Program
+// Railway provides the PORT environment variable. Default to 8080 if not found.
+string port = Environment.GetEnvironmentVariable("PORT") ?? "8080";
+builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+
+// Register our game services as Singletons (shared across all web requests)
+builder.Services.AddSingleton<Player>();
+builder.Services.AddSingleton<LootGenerator>();
+
+var app = builder.Build();
+
+// Serve the HTML frontend
+app.UseStaticFiles();
+
+// --- API ENDPOINTS ---
+
+app.MapGet("/api/status", (Player player) => 
+    Results.Ok(new { player.Gold, InventoryCount = player.Inventory.Count }));
+
+app.MapGet("/api/inventory", (Player player) => Results.Ok(player.Inventory));
+
+app.MapPost("/api/open", (Player player, LootGenerator generator) =>
 {
-    private static Player _player = new Player();
-    private static LootGenerator _lootGenerator = new LootGenerator();
-    private const int ChestCost = 50;
+    const int chestCost = 50;
+    if (!player.RemoveGold(chestCost))
+        return Results.BadRequest(new { error = "Not enough gold! Need 50g." });
 
-    static void Main(string[] args)
-    {
-        bool running = true;
+    Item newItem = generator.GenerateLoot();
+    player.AddItem(newItem);
+    return Results.Ok(newItem);
+});
 
-        while (running)
-        {
-            Console.Clear();
-            Console.WriteLine("========================================");
-            Console.WriteLine("🏰 MYSTIC CHEST MERCHANT 🏰");
-            Console.WriteLine("========================================");
-            Console.WriteLine($"💰 Gold: {_player.Gold}g | 🎒 Items: {_player.Inventory.Count}");
-            Console.WriteLine("----------------------------------------");
-            Console.WriteLine($"1. Open Chest (Cost: {ChestCost}g)");
-            Console.WriteLine("2. View Inventory");
-            Console.WriteLine("3. Sell Items");
-            Console.WriteLine("4. Quit");
-            Console.WriteLine("----------------------------------------");
+app.MapPost("/api/sell/{index}", (int index, Player player) =>
+{
+    Item? sold = player.SellItem(index);
+    return sold != null 
+        ? Results.Ok(new { message = $"Sold {sold.Name} for {sold.Value}g!", item = sold })
+        : Results.BadRequest(new { error = "Invalid item index." });
+});
 
-            Console.Write("Choose an option: ");
-            string? choice = Console.ReadLine();
+app.MapPost("/api/sellall", (Player player) =>
+{
+    if (player.Inventory.Count == 0)
+        return Results.BadRequest(new { error = "Inventory is empty." });
+    
+    int earned = player.SellAll();
+    return Results.Ok(new { message = $"Sold all items for {earned}g!", totalEarned = earned });
+});
 
-            switch (choice)
-            {
-                case "1": OpenChest(); break;
-                case "2": ViewInventory(); break;
-                case "3": SellMenu(); break;
-                case "4":
-                    Console.WriteLine("\nThanks for playing! Goodbye.");
-                    running = false;
-                    break;
-                default:
-                    Console.WriteLine("❌ Invalid choice, try again.");
-                    Thread.Sleep(1500);
-                    break;
-            }
-        }
-    }
-
-    private static void OpenChest()
-    {
-        if (!_player.RemoveGold(ChestCost))
-        {
-            Console.WriteLine("\n❌ Not enough gold! You need 50g to open a chest.");
-            Thread.Sleep(1500);
-            return;
-        }
-
-        Console.WriteLine("\n📦 Opening Chest...");
-        Thread.Sleep(1000);
-
-        Item newItem = _lootGenerator.GenerateLoot();
-        _player.AddItem(newItem);
-
-        Console.WriteLine("...");
-        Thread.Sleep(1000);
-        Console.WriteLine($"✨ You obtained: {newItem}");
-        Thread.Sleep(2000);
-    }
-
-    private static void ViewInventory()
-    {
-        Console.Clear();
-        Console.WriteLine($"\n🎒 INVENTORY (Total Items: {_player.Inventory.Count})");
-        Console.WriteLine("----------------------------------------");
-        
-        if (_player.Inventory.Count == 0)
-        {
-            Console.WriteLine("Your inventory is empty.");
-        }
-        else
-        {
-            for (int i = 0; i < _player.Inventory.Count; i++)
-            {
-                Console.WriteLine($"{i + 1}. {_player.Inventory[i]}");
-            }
-        }
-        Console.WriteLine("----------------------------------------");
-        Console.Write("\nPress Enter to return to the menu...");
-        Console.ReadLine();
-    }
-
-    private static void SellMenu()
-    {
-        bool inSellMenu = true;
-        while (inSellMenu)
-        {
-            Console.Clear();
-            Console.WriteLine($"\n💰 SELL ITEMS | Current Gold: {_player.Gold}g");
-            Console.WriteLine("----------------------------------------");
-            
-            if (_player.Inventory.Count == 0)
-            {
-                Console.WriteLine("Nothing to sell.");
-                Console.Write("\nPress Enter to return...");
-                Console.ReadLine();
-                break;
-            }
-
-            for (int i = 0; i < _player.Inventory.Count; i++)
-            {
-                Console.WriteLine($"{i + 1}. {_player.Inventory[i]}");
-            }
-            Console.WriteLine("----------------------------------------");
-            Console.WriteLine("0. Sell ALL items");
-            Console.WriteLine("99. Back to Main Menu");
-
-            Console.Write("\nEnter item number to sell: ");
-            string? choice = Console.ReadLine();
-
-            if (choice == "99")
-            {
-                inSellMenu = false;
-            }
-            else if (choice == "0")
-            {
-                var (count, earned) = _player.SellAll();
-                Console.WriteLine($"\n✅ Sold {count} items for {earned}g!");
-                Thread.Sleep(2000);
-            }
-            else if (int.TryParse(choice, out int index))
-            {
-                Item? soldItem = _player.SellItem(index - 1);
-                if (soldItem != null)
-                {
-                    Console.WriteLine($"\n✅ Sold {soldItem} for {soldItem.Value}g!");
-                    Thread.Sleep(1500);
-                }
-                else
-                {
-                    Console.WriteLine("❌ Invalid number.");
-                    Thread.Sleep(1000);
-                }
-            }
-            else
-            {
-                Console.WriteLine("❌ Please enter a valid number.");
-                Thread.Sleep(1000);
-            }
-        }
-    }
-}
+app.Run();
