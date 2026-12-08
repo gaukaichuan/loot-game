@@ -29,6 +29,9 @@ public class Player
     public LocationId CurrentLocation => _state.CurrentLocation;
     public List<LocationId> UnlockedLocations => _state.UnlockedLocations;
     
+    // FIX: Added this missing property that Program.cs was looking for
+    public bool AutoSellCommon => _state.AutoSellCommon; 
+    
     public IReadOnlyList<Item> Inventory => _state.Inventory;
     public int ChestsOpened => _state.ChestsOpened;
     public long TotalGoldEarned => _state.TotalGoldEarned;
@@ -103,7 +106,7 @@ public class Player
     // --- Chest Opening ---
     public Item OpenChest()
     {
-        int cost = 50; // Base cost, could scale with location later
+        int cost = 50; 
         UpdatePassiveGold();
         if (_state.Gold < cost) throw new InvalidOperationException("Not enough gold");
         
@@ -185,7 +188,8 @@ public class Player
     public void SetAutoSellCommon(bool value) { _state.AutoSellCommon = value; Save(); }
 
     // --- Events & Achievements ---
-    public void CheckAndTriggerEvents() { /* ... (Keep existing event logic from previous version) ... */ 
+    public void CheckAndTriggerEvents()
+    { 
         var now = DateTime.UtcNow;
         if (!string.IsNullOrEmpty(_state.ActiveEvent) && now > _state.EventEndTime) { _state.ActiveEvent = string.Empty; Save(); }
         if (string.IsNullOrEmpty(_state.ActiveEvent) && (now - _state.LastEventCheck).TotalSeconds > 60) {
