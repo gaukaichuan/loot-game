@@ -171,3 +171,26 @@ app.MapGet("/api/collection", (Player player) =>
         name = kvp.Key,
         rarity = kvp.Value.Rarity.ToString(),
         firstFound = kvp.Value.FirstFound,
+        count = kvp.Value.Count
+    }).OrderByDescending(x => x.rarity).ThenBy(x => x.name);
+    return Results.Ok(list);
+});
+
+// ---------- ACHIEVEMENTS (FIXED SYNTAX) ----------
+app.MapGet("/api/achievements", (Player player) =>
+{
+    var unlocked = player.UnlockedAchievements;
+    var list = Achievements.All.Select(a => new
+    {
+        a.Id,
+        a.Name,
+        a.Icon,
+        a.Description,
+        unlocked = unlocked.ContainsKey(a.Id),
+        unlockedAt = unlocked.ContainsKey(a.Id) ? unlocked[a.Id] : (DateTime?)null
+    });
+    return Results.Ok(list);
+});
+
+app.MapFallbackToFile("index.html");
+app.Run();
