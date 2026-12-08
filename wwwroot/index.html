@@ -24,7 +24,6 @@
   .pill { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12);
           backdrop-filter: blur(8px); padding:10px 18px; border-radius:999px; font-weight:600; }
   .pill b { color:#ffd43b; }
-  #gold.pill b { transition: color .2s; }
 
   .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:18px; }
   .card { background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1);
@@ -54,10 +53,16 @@
 
   #toast { text-align:center; min-height:24px; font-weight:600; margin-bottom:14px; }
   .inv h3 { margin:14px 0 8px; color:#cfc7ff; }
+
+  /* NOTE: slideIn is kept for nice feedback, but inventory is NO LONGER rebuilt every second,
+     so items only animate when they are genuinely added/removed. The glitch is gone. */
   .item { display:flex; justify-content:space-between; align-items:center;
           padding:12px 14px; margin:8px 0; border-radius:12px;
           background:rgba(255,255,255,.05); border-left:4px solid #555;
           animation: slideIn .35s ease; }
+  .item .name { display:flex; align-items:center; gap:10px; }
+  .item .icon { font-size:1.5rem; width:34px; height:34px; display:flex; align-items:center;
+                justify-content:center; background:rgba(255,255,255,.07); border-radius:8px; }
   @keyframes slideIn { from{opacity:0; transform:translateY(8px)} to{opacity:1; transform:none} }
   .item.Common{border-color:#9aa0a6} .item.Rare{border-color:#4dabf7}
   .item.Gold{border-color:#ffd43b} .item.Mythic{border-color:#cc5de8; box-shadow:0 0 14px rgba(204,93,232,.4)}
@@ -109,6 +114,17 @@
 <script>
 let playerGold = 0;
 
+/* ---- Per-item icons (emoji). Add new items here as you expand the loot table. ---- */
+const ICON_MAP = {
+  "Rusty Dagger":"🗡️","Wooden Shield":"🛡️","Torn Cloak":"🧥","Stale Bread":"🍞","Copper Coin":"🪙",
+  "Steel Sword":"⚔️","Iron Helm":"🪖","Silver Ring":"💍","Health Potion":"🧪","Leather Boots":"🥾",
+  "Enchanted Staff":"🪄","Mithril Chainmail":"⛓️","Ruby Amulet":"💎","Golden Chalice":"🏆","Phoenix Feather":"🪶",
+  "Dragonbone Axe":"🪓","Crown of Stars":"👑","Voidwalker Boots":"👢","Soulreaver Blade":"🌑","Aegis of Light":"✨",
+  "Echo of the Ancients":"📜","Tear of the Cosmos":"🌌","Fragment of the Void":"🕳️","Whispering Orb":"🔮","Chronos Shard":"⏳"
+};
+const RARITY_FALLBACK = { Common:"⚪", Rare:"🔵", Gold:"🟡", Mythic:"🟣", Mysterious:"🔴" };
+function iconFor(item){ return ICON_MAP[item.name] || RARITY_FALLBACK[item.rarity] || "📦"; }
+
 function toast(text, ok=true){
   const t = document.getElementById('toast');
   t.style.color = ok ? '#ffd43b' : '#ff6b6b';
@@ -122,7 +138,8 @@ function floatText(text, x, y){
   document.body.appendChild(s); setTimeout(()=>s.remove(),1100);
 }
 
-async function fetchStatus(){
+/* LIGHT heartbeat: updates gold + upgrade buttons only. NO inventory rebuild -> no glitch. */
+async function tick(){
   const d = await (await fetch('/api/status')).json();
   playerGold = d.gold;
   document.querySelector('#gold b').textContent = d.gold;
@@ -130,8 +147,9 @@ async function fetchStatus(){
   document.getElementById('mult').textContent = d.sellMultiplier;
   document.getElementById('cur-gps').textContent = d.goldPerSecond + ' g/s';
   document.getElementById('cur-mult').textContent = d.sellMultiplier + 'x';
-  fetchInventory(); fetchUpgrades();
+  fetchUpgrades(); // cheap text update, enables/disables buttons live
 }
+
 async function fetchUpgrades(){
   const d = await (await fetch('/api/upgrades')).json();
   document.getElementById('cost-auto').textContent = d.autoCollector.cost;
@@ -141,6 +159,13 @@ async function fetchUpgrades(){
   document.getElementById('next-mult').textContent = d.merchantSkill.nextMult + 'x';
   document.getElementById('btn-merchant').disabled = playerGold < d.merchantSkill.cost;
 }
+
+/* FULL refresh (incl. inventory) ONLY on real changes / first load. */
+async function refreshAll(){
+  await tick();
+  await fetchInventory();
+}
+
 async function fetchInventory(){
   const items = await (await fetch('/api/inventory')).json();
   const list = document.getElementById('invList');
@@ -148,7 +173,8 @@ async function fetchInventory(){
   items.forEach((it,i)=>{
     const div = document.createElement('div');
     div.className = 'item ' + it.rarity;
-    div.innerHTML = `<span>${it.emoji} <b>[${it.rarity}]</b> ${it.name}</span>
+    div.innerHTML = `<span class="name"><span class="icon">${iconFor(it)}</span>
+                        <b>[${it.rarity}]</b> ${it.name}</span>
                      <button class="sell-one" onclick="sellItem(${i}, event)">Sell ${it.value}g</button>`;
     list.appendChild(div);
   });
@@ -160,28 +186,28 @@ async function openChest(){
   const res = await fetch('/api/open',{method:'POST'});
   const d = await res.json();
   if(d.error){ toast(d.error,false); return; }
-  toast(`✨ ${d.emoji} [${d.rarity}] ${d.name}!`);
-  fetchStatus();
+  toast(`✨ ${iconFor(d)} [${d.rarity}] ${d.name}!`);
+  refreshAll();
 }
 async function sellItem(i, ev){
   const d = await (await fetch(`/api/sell/${i}`,{method:'POST'})).json();
   if(d.error){ toast(d.error,false); return; }
   floatText('+'+d.value+'g', ev.clientX, ev.clientY);
-  toast(d.message); fetchStatus();
+  toast(d.message); refreshAll();
 }
 async function sellAll(){
   const d = await (await fetch('/api/sellall',{method:'POST'})).json();
   if(d.error){ toast(d.error,false); return; }
-  toast(d.message); fetchStatus();
+  toast(d.message); refreshAll();
 }
 async function buyUpgrade(type){
   const d = await (await fetch(`/api/upgrade/${type}`,{method:'POST'})).json();
   if(d.error){ toast(d.error,false); return; }
-  toast(d.message); fetchStatus();
+  toast(d.message); refreshAll();
 }
 
-fetchStatus();
-setInterval(fetchStatus, 1000);   // live passive-gold ticker
+refreshAll();
+setInterval(tick, 1000);   // passive gold ticks live, inventory stays still
 </script>
 </body>
 </html>
