@@ -8,6 +8,7 @@ builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 
 builder.Services.AddSingleton<Database>();
 builder.Services.AddSingleton<Player>();
+builder.Services.AddSingleton<LootGenerator>();
 
 var app = builder.Build();
 
@@ -15,9 +16,10 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 // ---------- STATUS ----------
-app.MapGet("/api/status", (Player player) =>
+app.MapGet("/api/status", (Player player, LootGenerator generator) =>
 {
     player.UpdatePassiveGold();
+    player.ProcessAutoOpen(generator); // Processes auto-opens every tick
     var offline = player.ConsumeOfflineEarnings();
     return Results.Ok(new
     {
@@ -26,6 +28,7 @@ app.MapGet("/api/status", (Player player) =>
         player.GoldPerSecond,
         player.SellMultiplier,
         player.AutoSellCommon,
+        player.AutoOpenLevel, // Sent to frontend for button state
         OfflineEarned = offline.earned,
         OfflineSeconds = offline.seconds
     });
@@ -37,30 +40,19 @@ app.MapGet("/api/inventory", (Player player) => Results.Ok(player.Inventory));
 // ---------- LOOT ----------
 app.MapPost("/api/open", (ChestType chest, Player player) =>
 {
-    try
-    {
-        var item = player.OpenChest(chest);
-        var newAchievements = player.CheckAchievements();
-        return Results.Ok(new { item, newAchievements });
-    }
-    catch (InvalidOperationException ex)
-    {
-        return Results.BadRequest(new { error = ex.Message });
-    }
+    try { var item = player.OpenChest(chest); var newAchievements = player.CheckAchievements(); return Results.Ok(new { item, newAchievements }); }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
 });
 
 app.MapPost("/api/sell/{index}", (int index, Player player) =>
 {
     var sold = player.SellItem(index);
-    return sold != null
-        ? Results.Ok(new { message = $"Sold {sold.Name}!", value = (int)(sold.Value * player.SellMultiplier) })
-        : Results.BadRequest(new { error = "Invalid item." });
+    return sold != null ? Results.Ok(new { message = $"Sold {sold.Name}!", value = (int)(sold.Value * player.SellMultiplier) }) : Results.BadRequest(new { error = "Invalid item." });
 });
 
 app.MapPost("/api/sellall", (Player player) =>
 {
-    if (player.Inventory.Count == 0)
-        return Results.BadRequest(new { error = "Inventory empty." });
+    if (player.Inventory.Count == 0) return Results.BadRequest(new { error = "Inventory empty." });
     int earned = player.SellAll();
     return Results.Ok(new { message = $"Sold everything for {earned}g!", totalEarned = earned });
 });
@@ -71,53 +63,35 @@ app.MapGet("/api/upgrades", (Player player) =>
     player.UpdatePassiveGold();
     var auto = player.GetAutoCollectorInfo();
     var merch = player.GetMerchantSkillInfo();
+    var autoOpen = player.GetAutoOpenInfo();
     return Results.Ok(new
     {
         autoCollector = new { cost = auto.cost, nextGps = auto.nextGps },
-        merchantSkill = new { cost = merch.cost, nextMult = merch.nextMult }
+        merchantSkill = new { cost = merch.cost, nextMult = merch.nextMult },
+        autoOpen = new { cost = autoOpen.cost, nextInterval = autoOpen.nextInterval }
     });
 });
 
-app.MapPost("/api/upgrade/auto", (Player player) =>
-    player.BuyAutoCollector()
-        ? Results.Ok(new { message = "Auto-Collector upgraded!", gps = player.GoldPerSecond })
-        : Results.BadRequest(new { error = "Not enough gold." }));
+app.MapPost("/api/upgrade/auto", (Player player) => player.BuyAutoCollector() ? Results.Ok(new { message = "Auto-Collector upgraded!", gps = player.GoldPerSecond }) : Results.BadRequest(new { error = "Not enough gold." }));
+app.MapPost("/api/upgrade/merchant", (Player player) => player.BuyMerchantSkill() ? Results.Ok(new { message = "Merchant Skill upgraded!", mult = player.SellMultiplier }) : Results.BadRequest(new { error = "Not enough gold." }));
+app.MapPost("/api/upgrade/autoopen", (Player player) => player.BuyAutoOpen() ? Results.Ok(new { message = "Auto-Opener upgraded!", level = player.AutoOpenLevel }) : Results.BadRequest(new { error = "Not enough gold." }));
 
-app.MapPost("/api/upgrade/merchant", (Player player) =>
-    player.BuyMerchantSkill()
-        ? Results.Ok(new { message = "Merchant Skill upgraded!", mult = player.SellMultiplier })
-        : Results.BadRequest(new { error = "Not enough gold." }));
+app.MapPost("/api/autosell", (bool enabled, Player player) => { player.SetAutoSellCommon(enabled); return Results.Ok(new { enabled }); });
 
-app.MapPost("/api/autosell", (bool enabled, Player player) =>
+// ---------- EVENTS ----------
+app.MapGet("/api/event", (Player player) =>
 {
-    player.SetAutoSellCommon(enabled);
-    return Results.Ok(new { enabled });
+    player.CheckAndTriggerEvents();
+    return Results.Ok(new { activeEvent = player.ActiveEvent, endTime = player.EventEndTime, timeLeft = Math.Max(0, (player.EventEndTime - DateTime.UtcNow).TotalSeconds) });
 });
 
 // ---------- STATS ----------
-app.MapGet("/api/stats", (Player player) =>
-{
-    player.UpdatePassiveGold();
-    return Results.Ok(new
-    {
-        chestsOpened = player.ChestsOpened,
-        totalGoldEarned = player.TotalGoldEarned,
-        totalItemsSold = player.TotalItemsSold,
-        timePlayedSeconds = player.TimePlayedSeconds,
-        uniqueItemsDiscovered = player.Collection.Count
-    });
-});
+app.MapGet("/api/stats", (Player player) => { player.UpdatePassiveGold(); return Results.Ok(new { chestsOpened = player.ChestsOpened, totalGoldEarned = player.TotalGoldEarned, totalItemsSold = player.TotalItemsSold, timePlayedSeconds = player.TimePlayedSeconds, uniqueItemsDiscovered = player.Collection.Count }); });
 
 // ---------- COLLECTION ----------
 app.MapGet("/api/collection", (Player player) =>
 {
-    var list = player.Collection.Select(kvp => new
-    {
-        name = kvp.Key,
-        rarity = kvp.Value.Rarity.ToString(),
-        firstFound = kvp.Value.FirstFound,
-        count = kvp.Value.Count
-    }).OrderByDescending(x => x.rarity).ThenBy(x => x.name);
+    var list = player.Collection.Select(kvp => new { name = kvp.Key, rarity = kvp.Value.Rarity.ToString(), firstFound = kvp.Value.FirstFound, count = kvp.Value.Count }).OrderByDescending(x => x.rarity).ThenBy(x => x.name);
     return Results.Ok(list);
 });
 
@@ -125,12 +99,7 @@ app.MapGet("/api/collection", (Player player) =>
 app.MapGet("/api/achievements", (Player player) =>
 {
     var unlocked = player.UnlockedAchievements;
-    var list = Achievements.All.Select(a => new
-    {
-        a.Id, a.Name, a.Icon, a.Description,
-        unlocked = unlocked.ContainsKey(a.Id),
-        unlockedAt = unlocked.TryGetValue(a.Id, out var t) ? t : (DateTime?)null
-    });
+    var list = Achievements.All.Select(a => new { a.Id, a.Name, a.Icon, a.Description, unlocked = unlocked.ContainsKey(a.Id), unlockedAt = unlocked.TryGetValue(a.Id, out var t) ? t : (DateTime?)null });
     return Results.Ok(list);
 });
 
