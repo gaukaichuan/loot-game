@@ -5,107 +5,101 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Mystic Chest Merchant</title>
     <style>
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #1a1a2e; color: #e0e0e0; text-align: center; padding: 20px; }
-        .container { max-width: 600px; margin: 0 auto; background: #16213e; padding: 20px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.5); }
-        h1 { color: #fca311; }
-        .stats { display: flex; justify-content: space-around; font-size: 1.2em; margin: 20px 0; padding: 10px; background: #0f3460; border-radius: 8px; }
-        button { background: #e94560; color: white; border: none; padding: 12px 24px; font-size: 1em; border-radius: 5px; cursor: pointer; margin: 5px; transition: 0.2s; }
-        button:hover { background: #ff6b81; }
-        button:disabled { background: #555; cursor: not-allowed; }
-        .inventory { text-align: left; max-height: 300px; overflow-y: auto; margin-top: 20px; }
-        .item { display: flex; justify-content: space-between; padding: 10px; background: #1a1a2e; margin: 5px 0; border-radius: 5px; border-left: 4px solid #555; }
-        .item.Common { border-left-color: #b0b0b0; }
-        .item.Rare { border-left-color: #4dabf7; }
-        .item.Gold { border-left-color: #ffd43b; }
-        .item.Mythic { border-left-color: #cc5de8; }
-        .item.Mysterious { border-left-color: #ff6b6b; }
-        .sell-btn { background: #2b8a3e; padding: 5px 10px; font-size: 0.9em; }
-        #message { margin-top: 15px; font-weight: bold; min-height: 24px; color: #ffd43b; }
+        /* ... (Keep your existing styles) ... */
+        .upgrades { display: flex; gap: 10px; margin-top: 20px; justify-content: center; }
+        .upgrade-card { background: #0f3460; padding: 15px; border-radius: 8px; width: 45%; text-align: center; }
+        .upgrade-btn { background: #fca311; color: #000; width: 100%; margin-top: 10px; }
+        .upgrade-btn:disabled { background: #555; color: #888; }
+        .stat-row { display: flex; justify-content: space-between; font-size: 0.9em; color: #aaa; margin-bottom: 5px; }
     </style>
 </head>
 <body>
     <div class="container">
         <h1>🏰 Mystic Chest Merchant</h1>
         <div class="stats">
-            <span>💰 Gold: <strong id="gold">0</strong>g</span>
-            <span>🎒 Items: <strong id="itemCount">0</strong></span>
+            <div>💰 Gold: <strong id="gold">0</strong>g</div>
+            <div>⚡ <strong id="gps">1</strong> g/sec</div>
+            <div>📈 <strong id="mult">1.0</strong>x Sell</div>
         </div>
         
+        <!-- Upgrades Section -->
+        <div class="upgrades">
+            <div class="upgrade-card">
+                <h3>🤖 Auto-Collector</h3>
+                <div class="stat-row"><span>Current:</span> <span id="curr-gps">1</span> g/s</div>
+                <div class="stat-row"><span>Next:</span> <span id="next-gps">2</span> g/s</div>
+                <button id="btn-auto" class="upgrade-btn" onclick="buyUpgrade('auto')">Buy (<span id="cost-auto">50</span>g)</button>
+            </div>
+            <div class="upgrade-card">
+                <h3>🤝 Merchant Skill</h3>
+                <div class="stat-row"><span>Current:</span> <span id="curr-mult">1.0</span>x</div>
+                <div class="stat-row"><span>Next:</span> <span id="next-mult">1.2</span>x</div>
+                <button id="btn-merchant" class="upgrade-btn" onclick="buyUpgrade('merchant')">Buy (<span id="cost-merchant">200</span>g)</button>
+            </div>
+        </div>
+
+        <hr style="border-color: #333; margin: 20px 0;">
+
         <button onclick="openChest()">📦 Open Chest (50g)</button>
         <button onclick="sellAll()" style="background: #2b8a3e;">💰 Sell All Items</button>
         
         <div id="message"></div>
-        
         <h3>🎒 Inventory</h3>
         <div class="inventory" id="inventoryList"></div>
     </div>
 
     <script>
+        // ... (Keep existing fetchStatus, fetchInventory, openChest, sellItem, sellAll functions) ...
+
+        // New function for upgrades
+        async function buyUpgrade(type) {
+            const res = await fetch(`/api/upgrade/${type}`, { method: 'POST' });
+            const data = await res.json();
+            if (data.error) showMessage(data.error, 'red');
+            else {
+                showMessage(data.message);
+                fetchStatus(); // Refresh UI
+                fetchUpgrades(); // Refresh costs
+            }
+        }
+
+        async function fetchUpgrades() {
+            const res = await fetch('/api/upgrades');
+            const data = await res.json();
+            
+            // Update Auto Collector UI
+            document.getElementById('cost-auto').innerText = data.autoCollector.cost;
+            document.getElementById('next-gps').innerText = data.autoCollector.nextLevelGps;
+            document.getElementById('btn-auto').disabled = playerGold < data.autoCollector.cost;
+
+            // Update Merchant Skill UI
+            document.getElementById('cost-merchant').innerText = data.merchantSkill.cost;
+            document.getElementById('next-mult').innerText = data.merchantSkill.nextLevelMult;
+            document.getElementById('btn-merchant').disabled = playerGold < data.merchantSkill.cost;
+        }
+
+        // Update fetchStatus to capture gold for button disabling
+        let playerGold = 0;
         async function fetchStatus() {
             const res = await fetch('/api/status');
             const data = await res.json();
+            playerGold = data.gold; // Store for UI logic
+            
             document.getElementById('gold').innerText = data.gold;
-            document.getElementById('itemCount').innerText = data.inventoryCount;
+            document.getElementById('gps').innerText = data.goldPerSecond;
+            document.getElementById('curr-gps').innerText = data.goldPerSecond;
+            document.getElementById('mult').innerText = data.sellMultiplier;
+            document.getElementById('curr-mult').innerText = data.sellMultiplier;
+            
             fetchInventory();
-        }
-
-        async function fetchInventory() {
-            const res = await fetch('/api/inventory');
-            const items = await res.json();
-            const list = document.getElementById('inventoryList');
-            list.innerHTML = '';
-            items.forEach((item, index) => {
-                const div = document.createElement('div');
-                div.className = `item ${item.rarity}`;
-                div.innerHTML = `
-                    <span>${item.emoji} [${item.rarity}] ${item.name} (${item.value}g)</span>
-                    <button class="sell-btn" onclick="sellItem(${index})">Sell</button>
-                `;
-                list.appendChild(div);
-            });
-        }
-
-        async function openChest() {
-            showMessage("Opening chest...");
-            const res = await fetch('/api/open', { method: 'POST' });
-            const data = await res.json();
-            if (data.error) {
-                showMessage(data.error, 'red');
-            } else {
-                showMessage(`✨ You obtained: ${data.emoji} [${data.rarity}] ${data.name}!`);
-                fetchStatus();
-            }
-        }
-
-        async function sellItem(index) {
-            const res = await fetch(`/api/sell/${index}`, { method: 'POST' });
-            const data = await res.json();
-            if (data.error) showMessage(data.error, 'red');
-            else {
-                showMessage(data.message);
-                fetchStatus();
-            }
-        }
-
-        async function sellAll() {
-            const res = await fetch('/api/sellall', { method: 'POST' });
-            const data = await res.json();
-            if (data.error) showMessage(data.error, 'red');
-            else {
-                showMessage(data.message);
-                fetchStatus();
-            }
-        }
-
-        function showMessage(text, color = '#ffd43b') {
-            const msg = document.getElementById('message');
-            msg.style.color = color;
-            msg.innerText = text;
-            setTimeout(() => { if(msg.innerText === text) msg.innerText = ''; }, 3000);
+            fetchUpgrades(); // Update button states
         }
 
         // Initial load
         fetchStatus();
+        
+        // Auto-refresh every 2 seconds to show gold ticking up
+        setInterval(fetchStatus, 2000); 
     </script>
 </body>
 </html>
