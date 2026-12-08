@@ -10,7 +10,7 @@ namespace LootGame.Services
         private readonly Database _db;
         private GameState _state;
         private DateTime _sessionStart = DateTime.UtcNow;
-        private readonly Random _eventRandom = new();
+        private readonly Random _eventRandom = new Random();
 
         public Player(Database db)
         {
@@ -20,22 +20,42 @@ namespace LootGame.Services
         }
 
         public int Gold => _state.Gold;
-        public int GoldPerSecond => _state.GoldPerSecond;
-        public double SellMultiplier => _state.SellMultiplier;
         public int AutoOpenLevel => _state.AutoOpenLevel;
         public string ActiveEvent => _state.ActiveEvent;
         public DateTime EventEndTime => _state.EventEndTime;
         public LocationId CurrentLocation => _state.CurrentLocation;
         public List<LocationId> UnlockedLocations => _state.UnlockedLocations;
         public bool AutoSellCommon => _state.AutoSellCommon;
-        
         public IReadOnlyList<Item> Inventory => _state.Inventory;
+        public Dictionary<string, Item> EquippedItems => _state.EquippedItems;
+        
         public int ChestsOpened => _state.ChestsOpened;
         public long TotalGoldEarned => _state.TotalGoldEarned;
         public int TotalItemsSold => _state.TotalItemsSold;
         public double TimePlayedSeconds => _state.TimePlayedSeconds + (DateTime.UtcNow - _sessionStart).TotalSeconds;
         public IReadOnlyDictionary<string, CollectionEntry> Collection => _state.Collection;
         public IReadOnlyDictionary<string, DateTime> UnlockedAchievements => _state.UnlockedAchievements;
+
+        // --- Stats with Equipment Bonuses ---
+        public int GoldPerSecond 
+        { 
+            get 
+            {
+                int baseGps = _state.GoldPerSecond;
+                if (_state.EquippedItems.ContainsKey("Armor")) baseGps += 5; // Armor gives +5 GPS
+                return baseGps;
+            }
+        }
+
+        public double SellMultiplier 
+        { 
+            get 
+            {
+                double baseMult = _state.SellMultiplier;
+                if (_state.EquippedItems.ContainsKey("Weapon")) baseMult += 0.5; // Weapon gives +0.5x Sell
+                return baseMult;
+            }
+        }
 
         private (int earned, double seconds) _offlineEarnings = (0, 0);
         public (int earned, double seconds) ConsumeOfflineEarnings() { var r = _offlineEarnings; _offlineEarnings = (0, 0); return r; }
@@ -44,9 +64,9 @@ namespace LootGame.Services
         {
             var now = DateTime.UtcNow;
             var secs = Math.Min((now - _state.LastSeen).TotalSeconds, 28800);
-            if (secs > 5 && _state.GoldPerSecond > 0)
+            if (secs > 5 && GoldPerSecond > 0)
             {
-                int earned = (int)(secs * _state.GoldPerSecond);
+                int earned = (int)(secs * GoldPerSecond);
                 _state.Gold += earned; _state.TotalGoldEarned += earned;
                 _offlineEarnings = (earned, secs);
             }
@@ -60,7 +80,7 @@ namespace LootGame.Services
             var secs = (now - _state.LastTick).TotalSeconds;
             if (secs >= 1)
             {
-                int gps = _state.GoldPerSecond;
+                int gps = GoldPerSecond;
                 if (_state.ActiveEvent == "Bonanza") gps *= 3; 
                 int earned = (int)(secs * gps);
                 _state.Gold += earned; _state.TotalGoldEarned += earned;
@@ -91,11 +111,7 @@ namespace LootGame.Services
 
         public void SetCurrentLocation(LocationId locId)
         {
-            if (_state.UnlockedLocations.Contains(locId))
-            {
-                _state.CurrentLocation = locId;
-                Save();
-            }
+            if (_state.UnlockedLocations.Contains(locId)) { _state.CurrentLocation = locId; Save(); }
         }
 
         public Item OpenChest()
@@ -103,12 +119,9 @@ namespace LootGame.Services
             int cost = 50; 
             UpdatePassiveGold();
             if (_state.Gold < cost) throw new InvalidOperationException("Not enough gold");
-            
-            _state.Gold -= cost;
-            _state.ChestsOpened++;
+            _state.Gold -= cost; _state.ChestsOpened++;
             var item = new LootGenerator().GenerateLoot(_state.CurrentLocation);
-            AddItem(item);
-            CheckAchievements();
+            AddItem(item); CheckAchievements();
             return item;
         }
 
@@ -136,7 +149,7 @@ namespace LootGame.Services
         {
             if (_state.AutoSellCommon && item.Rarity == Rarity.Common)
             {
-                int value = (int)(item.Value * _state.SellMultiplier);
+                int value = (int)(item.Value * SellMultiplier);
                 _state.Gold += value; _state.TotalGoldEarned += value; _state.TotalItemsSold++;
                 RecordCollection(item); Save(); return;
             }
@@ -151,12 +164,45 @@ namespace LootGame.Services
                 _state.Collection[item.Name] = new CollectionEntry { Rarity = item.Rarity, FirstFound = DateTime.UtcNow, Count = 1 };
         }
 
+        // --- NEW: Equip / Unequip Logic ---
+        public Item? EquipItem(int index)
+        {
+            UpdatePassiveGold();
+            if (index < 0 || index >= _state.Inventory.Count) return null;
+            var item = _state.Inventory[index];
+            
+            if (item.Slot == "None") return null; // Can't equip consumables
+
+            // Unequip current item in that slot if exists
+            if (_state.EquippedItems.ContainsKey(item.Slot))
+            {
+                _state.Inventory.Add(_state.EquippedItems[item.Slot]);
+            }
+            
+            _state.EquippedItems[item.Slot] = item;
+            _state.Inventory.RemoveAt(index);
+            Save();
+            return item;
+        }
+
+        public Item? UnequipItem(string slot)
+        {
+            UpdatePassiveGold();
+            if (!_state.EquippedItems.ContainsKey(slot)) return null;
+            
+            var item = _state.EquippedItems[slot];
+            _state.Inventory.Add(item);
+            _state.EquippedItems.Remove(slot);
+            Save();
+            return item;
+        }
+
         public Item? SellItem(int index)
         {
             UpdatePassiveGold();
             if (index < 0 || index >= _state.Inventory.Count) return null;
             var item = _state.Inventory[index]; _state.Inventory.RemoveAt(index);
-            int value = (int)(item.Value * _state.SellMultiplier);
+            int value = (int)(item.Value * SellMultiplier);
             _state.Gold += value; _state.TotalGoldEarned += value; _state.TotalItemsSold++; Save();
             return item;
         }
@@ -164,14 +210,14 @@ namespace LootGame.Services
         public int SellAll()
         {
             UpdatePassiveGold();
-            int total = (int)(_state.Inventory.Sum(i => i.Value) * _state.SellMultiplier);
+            int total = (int)(_state.Inventory.Sum(i => i.Value) * SellMultiplier);
             _state.TotalItemsSold += _state.Inventory.Count; _state.Inventory.Clear();
             _state.Gold += total; _state.TotalGoldEarned += total; Save();
             return total;
         }
 
         public (int cost, int nextGps) GetAutoCollectorInfo() => ((int)(50 * Math.Pow(1.5, _state.AutoCollectorLevel)), _state.GoldPerSecond + 1);
-        public (int cost, double nextMult) GetMerchantSkillInfo() => ((int)(200 * Math.Pow(2.0, _state.MerchantSkillLevel)), Math.Round(_state.SellMultiplier + 0.2, 1));
+        public (int cost, double nextMult) GetMerchantSkillInfo() => ((int)(200 * Math.Pow(2.0, _state.MerchantSkillLevel)), Math.Round(SellMultiplier + 0.2, 1));
         public (int cost, int nextInterval) GetAutoOpenInfo() { if (_state.AutoOpenLevel == 0) return (500, 5); return ((int)(500 * Math.Pow(1.8, _state.AutoOpenLevel)), Math.Max(1, 5 - _state.AutoOpenLevel)); }
 
         public bool BuyAutoCollector() { UpdatePassiveGold(); var (cost, _) = GetAutoCollectorInfo(); if (_state.Gold >= cost) { _state.Gold -= cost; _state.AutoCollectorLevel++; _state.GoldPerSecond++; Save(); return true; } return false; }
