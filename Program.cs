@@ -15,7 +15,6 @@ var app = builder.Build();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
-// ---------- STATUS ----------
 app.MapGet("/api/status", (Player player, LootGenerator generator) =>
 {
     player.UpdatePassiveGold();
@@ -35,10 +34,8 @@ app.MapGet("/api/status", (Player player, LootGenerator generator) =>
     });
 });
 
-// ---------- INVENTORY ----------
 app.MapGet("/api/inventory", (Player player) => Results.Ok(player.Inventory));
 
-// ---------- LOOT ----------
 app.MapPost("/api/open", (Player player) =>
 {
     try
@@ -69,7 +66,6 @@ app.MapPost("/api/sellall", (Player player) =>
     return Results.Ok(new { message = $"Sold everything for {earned}g!", totalEarned = earned });
 });
 
-// ---------- UPGRADES ----------
 app.MapGet("/api/upgrades", (Player player) =>
 {
     player.UpdatePassiveGold();
@@ -105,7 +101,6 @@ app.MapPost("/api/autosell", (bool enabled, Player player) =>
     return Results.Ok(new { enabled });
 });
 
-// ---------- EVENTS ----------
 app.MapGet("/api/event", (Player player) =>
 {
     player.CheckAndTriggerEvents();
@@ -117,7 +112,6 @@ app.MapGet("/api/event", (Player player) =>
     });
 });
 
-// ---------- LOCATIONS ----------
 app.MapGet("/api/locations", (Player player) =>
 {
     player.UpdatePassiveGold();
@@ -149,7 +143,6 @@ app.MapPost("/api/location/travel", (LocationId locationId, Player player) =>
     return Results.Ok(new { message = "Traveled!" });
 });
 
-// ---------- STATS ----------
 app.MapGet("/api/stats", (Player player) =>
 {
     player.UpdatePassiveGold();
@@ -163,7 +156,6 @@ app.MapGet("/api/stats", (Player player) =>
     });
 });
 
-// ---------- COLLECTION ----------
 app.MapGet("/api/collection", (Player player) =>
 {
     var list = player.Collection.Select(kvp => new
@@ -176,7 +168,6 @@ app.MapGet("/api/collection", (Player player) =>
     return Results.Ok(list);
 });
 
-// ---------- ACHIEVEMENTS ----------
 app.MapGet("/api/achievements", (Player player) =>
 {
     var unlocked = player.UnlockedAchievements;
