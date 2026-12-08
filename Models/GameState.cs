@@ -1,5 +1,13 @@
 namespace LootGame.Models;
 
+// NEW: A proper class to hold collection data (Tuples cannot be saved to JSON)
+public class CollectionEntry
+{
+    public Rarity Rarity { get; set; }
+    public DateTime FirstFound { get; set; }
+    public int Count { get; set; }
+}
+
 public class GameState
 {
     // Player
@@ -20,8 +28,8 @@ public class GameState
     // Settings
     public bool AutoSellCommon { get; set; }
 
-    // Collection: item name -> (rarity, first found, count)
-    public Dictionary<string, (Rarity Rarity, DateTime FirstFound, int Count)> Collection { get; set; } = new();
+    // Collection: Changed from Tuple to CollectionEntry class
+    public Dictionary<string, CollectionEntry> Collection { get; set; } = new();
 
     // Achievements: id -> unlocked at
     public Dictionary<string, DateTime> UnlockedAchievements { get; set; } = new();
