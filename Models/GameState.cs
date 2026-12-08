@@ -36,4 +36,12 @@ public class GameState
 
     // Inventory
     public List<Item> Inventory { get; set; } = new();
+
+    // --- NEW: Automation & Events ---
+    public int AutoOpenLevel { get; set; } = 0; // 0 = off, 1+ = seconds between auto-opens
+    public DateTime LastAutoOpen { get; set; } = DateTime.UtcNow;
+    
+    public string ActiveEvent { get; set; } = string.Empty; // "Frenzy", "Lucky", "None"
+    public DateTime EventEndTime { get; set; } = DateTime.UtcNow;
+    public DateTime LastEventCheck { get; set; } = DateTime.UtcNow;
 }
