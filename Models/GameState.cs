@@ -1,38 +1,44 @@
-namespace LootGame.Models;
+using System;
+using System.Collections.Generic;
 
-public class CollectionEntry
+namespace LootGame.Models
 {
-    public Rarity Rarity { get; set; }
-    public DateTime FirstFound { get; set; }
-    public int Count { get; set; }
-}
+    public class CollectionEntry
+    {
+        public Rarity Rarity { get; set; }
+        public DateTime FirstFound { get; set; }
+        public int Count { get; set; }
+    }
 
-public class GameState
-{
-    public int Gold { get; set; } = 100;
-    public int GoldPerSecond { get; set; } = 1;
-    public double SellMultiplier { get; set; } = 1.0;
-    public int AutoCollectorLevel { get; set; }
-    public int MerchantSkillLevel { get; set; }
-    public int AutoOpenLevel { get; set; }
-    public DateTime LastTick { get; set; } = DateTime.UtcNow;
-    public DateTime LastSeen { get; set; } = DateTime.UtcNow;
-    public DateTime LastAutoOpen { get; set; } = DateTime.UtcNow;
-    public DateTime LastEventCheck { get; set; } = DateTime.UtcNow;
-    public DateTime EventEndTime { get; set; } = DateTime.UtcNow;
-    public string ActiveEvent { get; set; } = string.Empty;
+    public class GameState
+    {
+        public int Gold { get; set; } = 100;
+        public int GoldPerSecond { get; set; } = 1;
+        public double SellMultiplier { get; set; } = 1.0;
+        public int AutoCollectorLevel { get; set; }
+        public int MerchantSkillLevel { get; set; }
+        public int AutoOpenLevel { get; set; }
+        public DateTime LastTick { get; set; } = DateTime.UtcNow;
+        public DateTime LastSeen { get; set; } = DateTime.UtcNow;
+        public DateTime LastAutoOpen { get; set; } = DateTime.UtcNow;
+        public DateTime LastEventCheck { get; set; } = DateTime.UtcNow;
+        public DateTime EventEndTime { get; set; } = DateTime.UtcNow;
+        public string ActiveEvent { get; set; } = string.Empty;
 
-    public int ChestsOpened { get; set; }
-    public long TotalGoldEarned { get; set; }
-    public int TotalItemsSold { get; set; }
-    public double TimePlayedSeconds { get; set; }
-    public bool AutoSellCommon { get; set; }
+        public int ChestsOpened { get; set; }
+        public long TotalGoldEarned { get; set; }
+        public int TotalItemsSold { get; set; }
+        public double TimePlayedSeconds { get; set; }
+        public bool AutoSellCommon { get; set; }
 
-    // NEW: Location Progression
-    public LocationId CurrentLocation { get; set; } = LocationId.Village;
-    public List<LocationId> UnlockedLocations { get; set; } = new() { LocationId.Village };
+        public LocationId CurrentLocation { get; set; } = LocationId.Village;
+        public List<LocationId> UnlockedLocations { get; set; } = new List<LocationId> { LocationId.Village };
 
-    public Dictionary<string, CollectionEntry> Collection { get; set; } = new();
-    public Dictionary<string, DateTime> UnlockedAchievements { get; set; } = new();
-    public List<Item> Inventory { get; set; } = new();
+        public Dictionary<string, CollectionEntry> Collection { get; set; } = new Dictionary<string, CollectionEntry>();
+        public Dictionary<string, DateTime> UnlockedAchievements { get; set; } = new Dictionary<string, DateTime>();
+        public List<Item> Inventory { get; set; } = new List<Item>();
+        
+        // NEW: Equipment System
+        public Dictionary<string, Item> EquippedItems { get; set; } = new Dictionary<string, Item>();
+    }
 }
