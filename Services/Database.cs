@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
-using LootGame.Models;
+using LootGame.Models;   // <-- ADDED THIS LINE
 
 namespace LootGame.Services;
 
@@ -11,7 +11,7 @@ public class Database : IDisposable
 {
     private readonly SqliteConnection _conn;
     private readonly object _lock = new();
-    private const string DbPath = "/app/data/game.db"; // Railway volume mount
+    private const string DbPath = "/app/data/game.db";
 
     public Database()
     {
