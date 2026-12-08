@@ -7,7 +7,8 @@ namespace LootGame.Services;
 
 public class LootGenerator
 {
-    private readonly Dictionary<Rarity, int> _weights = new()
+    // FIX: Changed to Dictionary<Rarity, double> to support decimal weights
+    private readonly Dictionary<Rarity, double> _weights = new()
     {
         { Rarity.Common, 50 }, { Rarity.Uncommon, 25 }, { Rarity.Rare, 15 },
         { Rarity.Epic, 7 }, { Rarity.Legendary, 2.5 }, { Rarity.Mythic, 0.5 }
@@ -46,6 +47,7 @@ public class LootGenerator
             .Where(kvp => (int)kvp.Key >= minIndex)
             .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
 
+        // FIX: Changed to double for accurate probability math
         double totalWeight = filteredWeights.Values.Sum();
         double roll = _random.NextDouble() * totalWeight;
         double cumulative = 0;
