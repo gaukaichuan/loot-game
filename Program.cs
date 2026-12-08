@@ -11,46 +11,53 @@ builder.Services.AddSingleton<LootGenerator>();
 
 var app = builder.Build();
 
-// ⬇️ THIS is the fix. DefaultFiles MUST come BEFORE StaticFiles.
-// It rewrites "/" -> "/index.html" so the static middleware can find it.
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
 // --- API ENDPOINTS ---
-app.MapGet("/api/status", (Player player) =>
-    Results.Ok(new { player.Gold, InventoryCount = player.Inventory.Count }));
+
+app.MapGet("/api/status", (Player player) => 
+{
+    player.UpdatePassiveGold(); // Ensure gold is fresh
+    return Results.Ok(new { 
+        player.Gold, 
+        InventoryCount = player.Inventory.Count,
+        player.GoldPerSecond,
+        player.SellMultiplier
+    });
+});
 
 app.MapGet("/api/inventory", (Player player) => Results.Ok(player.Inventory));
 
-app.MapPost("/api/open", (Player player, LootGenerator generator) =>
+app.MapGet("/api/upgrades", (Player player) =>
 {
-    const int chestCost = 50;
-    if (!player.RemoveGold(chestCost))
-        return Results.BadRequest(new { error = "Not enough gold! Need 50g." });
-
-    Item newItem = generator.GenerateLoot();
-    player.AddItem(newItem);
-    return Results.Ok(newItem);
+    player.UpdatePassiveGold();
+    var autoInfo = player.GetAutoCollectorInfo();
+    var merchantInfo = player.GetMerchantSkillInfo();
+    
+    return Results.Ok(new {
+        autoCollector = new { cost = autoInfo.cost, nextLevelGps = autoInfo.nextGps },
+        merchantSkill = new { cost = merchantInfo.cost, nextLevelMult = merchantInfo.nextMult }
+    });
 });
 
-app.MapPost("/api/sell/{index}", (int index, Player player) =>
+app.MapPost("/api/upgrade/auto", (Player player) =>
 {
-    Item? sold = player.SellItem(index);
-    return sold != null
-        ? Results.Ok(new { message = $"Sold {sold.Name} for {sold.Value}g!", item = sold })
-        : Results.BadRequest(new { error = "Invalid item index." });
+    if (player.BuyAutoCollector())
+        return Results.Ok(new { message = "Upgraded Auto-Collector!", gps = player.GoldPerSecond });
+    return Results.BadRequest(new { error = "Not enough gold." });
 });
 
-app.MapPost("/api/sellall", (Player player) =>
+app.MapPost("/api/upgrade/merchant", (Player player) =>
 {
-    if (player.Inventory.Count == 0)
-        return Results.BadRequest(new { error = "Inventory is empty." });
-
-    int earned = player.SellAll();
-    return Results.Ok(new { message = $"Sold all items for {earned}g!", totalEarned = earned });
+    if (player.BuyMerchantSkill())
+        return Results.Ok(new { message = "Upgraded Merchant Skill!", mult = player.SellMultiplier });
+    return Results.BadRequest(new { error = "Not enough gold." });
 });
 
-// ⬇️ Safety net: any unknown non-API URL serves the game page (SPA-friendly).
+// ... (Keep your existing /api/open, /api/sell, /api/sellall endpoints here) ...
+// Make sure to update /api/sell and /api/sellall to use the new logic if you haven't replaced the whole file.
+
 app.MapFallbackToFile("index.html");
 
 app.Run();
