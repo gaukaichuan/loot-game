@@ -6,10 +6,8 @@ namespace LootGame.Services;
 
 public class Player
 {
-    public int Gold { get; private set; } = 100; // Starting gold
+    public int Gold { get; private set; } = 100;
     public List<Item> Inventory { get; } = new List<Item>();
-
-    public void AddGold(int amount) => Gold += amount;
 
     public bool RemoveGold(int amount)
     {
@@ -21,6 +19,7 @@ public class Player
         return false;
     }
 
+    public void AddGold(int amount) => Gold += amount;
     public void AddItem(Item item) => Inventory.Add(item);
 
     public Item? SellItem(int index)
@@ -35,12 +34,11 @@ public class Player
         return null;
     }
 
-    public (int count, int totalGold) SellAll()
+    public int SellAll()
     {
         int totalGold = Inventory.Sum(i => i.Value);
-        int count = Inventory.Count;
         Inventory.Clear();
         AddGold(totalGold);
-        return (count, totalGold);
+        return totalGold;
     }
 }
