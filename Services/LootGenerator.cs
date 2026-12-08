@@ -36,14 +36,22 @@ public class LootGenerator
 
     private readonly Random _random = new();
 
-    public Item GenerateLoot()
+    public Item GenerateLoot(ChestType chest = ChestType.Wooden)
     {
-        int totalWeight = _weights.Values.Sum();
+        var minRarity = ChestTypeData.MinRarity[chest];
+        int minIndex = (int)minRarity;
+
+        // Filter weights to only include rarities >= minRarity
+        var filteredWeights = _weights
+            .Where(kvp => (int)kvp.Key >= minIndex)
+            .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
+
+        int totalWeight = filteredWeights.Values.Sum();
         int roll = _random.Next(totalWeight);
         int cumulative = 0;
 
-        Rarity rolledRarity = Rarity.Common;
-        foreach (var kvp in _weights)
+        Rarity rolledRarity = minRarity;
+        foreach (var kvp in filteredWeights)
         {
             cumulative += kvp.Value;
             if (roll < cumulative)
