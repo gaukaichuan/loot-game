@@ -23,11 +23,12 @@ namespace LootGame.Models
         public bool IsAutoOpenEnabled { get; set; } = false;
         public LocationId AutoOpenLocation { get; set; } = LocationId.Village;
 
-        // NEW: Replaced AutoSellCommon with a list of selected rarities
         public List<string> AutoSellRarities { get; set; } = new List<string>();
-        
-        // NEW: Tracks globally unique serial items
         public List<string> ObtainedSerialNumbers { get; set; } = new List<string>();
+
+        // NEW: Prestige / Rebirth
+        public int SoulShards { get; set; } = 0;
+        public int Rebirths { get; set; } = 0;
 
         public DateTime LastTick { get; set; } = DateTime.UtcNow;
         public DateTime LastSeen { get; set; } = DateTime.UtcNow;
