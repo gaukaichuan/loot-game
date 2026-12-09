@@ -162,7 +162,26 @@ let playerGold = 0;
 let playerAutoOpenLevel = 0;
 let playerSerialLevel = 0;
 let currentTab = 'inventory';
-const ICON_MAP = { "Rusty Dagger":"🗡️","Wooden Shield":"🛡️","Torn Cloak":"🧥","Stale Bread":"🍞","Copper Coin":"🪙", "Iron Sword":"⚔️","Leather Armor":"🥋","Silver Ring":"💍","Health Potion":"🧪","Wolf Pelt":"🐺", "Steel Longsword":"⚔️","Mithril Helm":"🪖","Ruby Amulet":"💎","Elven Bow":"🏹","Magic Scroll":"📜", "Enchanted Staff":"🪄","Dragon Scale Mail":"🐉","Phoenix Feather":"🪶","Void Crystal":"🔮","Soul Gem":"💠", "Excalibur":"⚔️","Crown of Kings":"👑","Aegis of Light":"🛡️","Thunder God's Hammer":"🔨","Immortal's Heart":"❤️", "Echo of the Ancients":"📜","Tear of the Cosmos":"🌌","Fragment of the Void":"🕳️","Chronos Shard":"⏳","Godslayer Blade":"🗡️", "Rusty Iron Sword":"🗡️","Wooden Guardian Shield":"🛡️","Silver Fang Dagger":"🗡️","Emerald Ring":"💍","Frostbite Staff":"🪄","Void Crystal Blade":"🗡️","King's Excalibur":"⚔️","Crown of Eternity":"👑","Infernal Demonblade":"🗡️","Celestial Orb":"🔮","Golden Treasure Compass":"🧭","Chronos Pocket Watch":"⏳","Ancient Dragon Egg":"🥚","Forbidden Spellbook":"📖","Wings of Rebirth":"🪽","Shadow King's Skull":"💀","Dragon Emperor's Crown":"👑","Infinity Heart":"❤️‍🔥" };
+const ICON_MAP = {
+  // Common
+  "Rusty Dagger":"🗡️","Wooden Shield":"🪵","Torn Cloak":"🧥","Stale Bread":"🍞","Copper Coin":"🪙",
+  // Uncommon
+  "Iron Sword":"⚔️","Leather Armor":"🦺","Silver Ring":"💍","Health Potion":"🧪","Wolf Pelt":"🐺",
+  // Rare
+  "Steel Longsword":"🤺","Mithril Helm":"⛑️","Ruby Amulet":"📿","Elven Bow":"🏹","Magic Scroll":"📜",
+  // Epic
+  "Enchanted Staff":"🪄","Dragon Scale Mail":"🐲","Phoenix Feather":"🪶","Void Crystal":"🔮","Soul Gem":"💠",
+  // Legendary
+  "Excalibur":"👑⚔️","Crown of Kings":"🤴","Aegis of Light":"✨","Thunder God's Hammer":"⚡🔨","Immortal's Heart":"💖",
+  // Mythic
+  "Echo of the Ancients":"👻","Tear of the Cosmos":"🌠","Fragment of the Void":"🌑","Chronos Shard":"⌛","Godslayer Blade":"☠️🗡️",
+  // Serial Items
+  "Rusty Iron Sword":"🪝","Wooden Guardian Shield":"🛡️","Silver Fang Dagger":"🦷","Emerald Ring":"💚","Frostbite Staff":"❄️🪄",
+  "Dragon Scale Armor":"🐉🛡️","Void Crystal Blade":"🌌🗡️","King's Excalibur":"👑⚔️","Crown of Eternity":"♾️👑",
+  "Infernal Demonblade":"😈🗡️","Celestial Orb":"🌟🔮","Golden Treasure Compass":"🧭✨","Chronos Pocket Watch":"🕰️",
+  "Ancient Dragon Egg":"🥚🔥","Forbidden Spellbook":"📕🔒","Wings of Rebirth":"🦅✨","Shadow King's Skull":"💀👑",
+  "Dragon Emperor's Crown":"🐲👑","Infinity Heart":"♾️❤️‍🔥"
+};
 const RARITY_FALLBACK = { Common:"⚪", Uncommon:"🟢", Rare:"🔵", Epic:"🟣", Legendary:"🟡", Mythic:"🔴" };
 function iconFor(item){ return ICON_MAP[item.name] || RARITY_FALLBACK[item.rarity] || "📦"; }
 function fmt(n){ if (n >= 1e9) return (n/1e9).toFixed(2)+'B'; if (n >= 1e6) return (n/1e6).toFixed(2)+'M'; if (n >= 1e3) return (n/1e3).toFixed(2)+'K'; return Math.floor(n).toString(); }
