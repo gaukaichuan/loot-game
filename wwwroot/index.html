@@ -191,18 +191,28 @@ const ICON_MAP = {
   "Ancient Dragon Egg":"🥚🔥","Forbidden Spellbook":"📕🔒","Wings of Rebirth":"🦅✨","Shadow King's Skull":"💀👑",
   "Dragon Emperor's Crown":"🐲👑","Infinity Heart":"♾️❤️‍🔥"
 };
-const RARITY_FALLBACK = { Common:"⚪", Uncommon:"🟢", Rare:"🔵", Epic:"🟣", Legendary:"🟡", Mythic:"🔴" };
 
-function iconFor(item){ return ICON_MAP[item.name] || RARITY_FALLBACK[item.rarity] || "📦"; }
+// FIX: Helper to convert backend numbers (0,1,2...) to string names
+function getRarityName(r) {
+    const map = { 0: 'Common', 1: 'Uncommon', 2: 'Rare', 3: 'Epic', 4: 'Legendary', 5: 'Mythic' };
+    return map[r] || r;
+}
+
+function iconFor(item){ return ICON_MAP[item.name] || getRarityName(item.rarity) || "📦"; }
 function fmt(n){ if (n >= 1e9) return (n/1e9).toFixed(2)+'B'; if (n >= 1e6) return (n/1e6).toFixed(2)+'M'; if (n >= 1e3) return (n/1e3).toFixed(2)+'K'; return Math.floor(n).toString(); }
 function fmtTime(sec){ const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60), s = Math.floor(sec%60); if (h > 0) return `${h}h ${m}m`; if (m > 0) return `${m}m ${s}s`; return `${s}s`; }
 function toast(text, ok=true, achieve=false){ const t = document.getElementById('toast'); t.style.color = ok ? (achieve ? '#cc5de8' : '#ffd43b') : '#ff6b6b'; t.className = achieve ? 'toast-achieve' : ''; t.textContent = text; clearTimeout(t._h); t._h = setTimeout(()=>{t.textContent=''; t.className='';}, 4000); }
 function floatText(text, x, y){ const s = document.createElement('div'); s.className='float'; s.textContent=text; s.style.color='#ffd43b'; s.style.left=x+'px'; s.style.top=y+'px'; document.body.appendChild(s); setTimeout(()=>s.remove(),1100); }
 function showOfflineModal(earned, secs){ const modal = document.createElement('div'); modal.className = 'offline-modal'; modal.innerHTML = `<div class="offline-box"><h2>🌙 Welcome Back!</h2><p>You were away for <b>${fmtTime(secs)}</b></p><div class="amount">+${fmt(earned)}g</div><p style="color:#9a93c9; font-size:.9rem">earned while offline</p><button onclick="this.closest('.offline-modal').remove()">Collect</button></div>`; document.body.appendChild(modal); }
-function getRarityColor(r) { return {Common:'#9aa0a6', Uncommon:'#51cf66', Rare:'#4dabf7', Epic:'#cc5de8', Legendary:'#ffd43b', Mythic:'#ff6b6b'}[r] || '#fff'; }
 
-// NEW: Function to calculate and display rarity perks
+function getRarityColor(r) { 
+    const name = getRarityName(r);
+    return {Common:'#9aa0a6', Uncommon:'#51cf66', Rare:'#4dabf7', Epic:'#cc5de8', Legendary:'#ffd43b', Mythic:'#ff6b6b'}[name] || '#fff'; 
+}
+
+// FIX: Updated to handle both numbers and strings
 function getRarityPerks(rarity) {
+    const r = getRarityName(rarity);
     const perks = {
         'Common': { gps: 2, sell: 0 },
         'Uncommon': { gps: 10, sell: 0 },
@@ -211,7 +221,7 @@ function getRarityPerks(rarity) {
         'Legendary': { gps: 1000, sell: 15 },
         'Mythic': { gps: 5000, sell: 50 }
     };
-    const p = perks[rarity] || { gps: 0, sell: 0 };
+    const p = perks[r] || { gps: 0, sell: 0 };
     let text = [];
     if (p.gps > 0) text.push(`⚡+${fmt(p.gps)} GPS`);
     if (p.sell > 0) text.push(`📈+${p.sell}% Sell`);
@@ -287,15 +297,16 @@ async function fetchUpgrades(){
   document.getElementById('btn-serial').disabled = playerGold < d.serialHunter.cost;
 }
 
-// FIX: Updated fetchInventory to properly display perks
+// FIX: Updated fetchInventory to use getRarityName for CSS classes and display
 async function fetchInventory(){
   const items = await (await fetch('/api/inventory')).json();
   const list = document.getElementById('invList');
   list.innerHTML = items.length ? '' : '<p style="color:#777; padding:20px; text-align:center">Empty — open a chest!</p>';
   
   items.forEach((it,i)=>{
+    const rarityName = getRarityName(it.rarity);
     const div = document.createElement('div');
-    div.className = 'item ' + it.rarity + (it.isSerial ? ' Serial' : '');
+    div.className = 'item ' + rarityName + (it.isSerial ? ' Serial' : '');
     
     const perkText = it.isSerial ? it.passiveDescription : getRarityPerks(it.rarity);
     const perkHtml = (it.slot !== 'None' && perkText) ? `<span class="passive-tag">${perkText}</span>` : '';
@@ -307,7 +318,7 @@ async function fetchInventory(){
       <span class="name">
         <span class="icon">${iconFor(it)}</span>
         <div style="display:flex; flex-direction:column; align-items:flex-start;">
-          <span><b style="color:${getRarityColor(it.rarity)}">[${it.rarity}]</b> ${it.name} ${serialHtml}</span>
+          <span><b style="color:${getRarityColor(it.rarity)}">[${rarityName}]</b> ${it.name} ${serialHtml}</span>
           ${perkHtml}
         </div>
       </span>
@@ -325,20 +336,88 @@ async function fetchMarket(){
     const div = document.createElement('div');
     div.className = 'market-item';
     const serialText = it.isSerial ? ` <span class="market-serial">[SERIAL]</span>` : '';
-    div.innerHTML = `<span><span style="color:${getRarityColor(it.rarity)}">${it.emoji} [${it.rarity}]</span> ${it.name}${serialText}</span><span style="color:#ffd43b">${fmt(it.value)}g</span>`;
+    div.innerHTML = `<span><span style="color:${getRarityColor(it.rarity)}">${it.emoji} [${getRarityName(it.rarity)}]</span> ${it.name}${serialText}</span><span style="color:#ffd43b">${fmt(it.value)}g</span>`;
     list.appendChild(div);
   });
 }
 
-async function fetchCollection(){ const items = await (await fetch('/api/collection')).json(); const list = document.getElementById('collList'); list.innerHTML = items.length ? '' : '<p style="color:#777; padding:20px; text-align:center">No items discovered yet.</p>'; items.forEach(it => { const div = document.createElement('div'); div.className = 'coll-item ' + it.rarity; div.innerHTML = `<span><b>[${it.rarity}]</b> ${it.name}</span><span style="color:#9a93c9">×${it.count}</span>`; list.appendChild(div); }); }
-async function fetchAchievements(){ const items = await (await fetch('/api/achievements')).json(); const list = document.getElementById('achieveList'); list.innerHTML = ''; items.forEach(a => { const div = document.createElement('div'); div.className = 'achieve' + (a.unlocked ? '' : ' locked'); div.innerHTML = `<span class="icon">${a.icon}</span><div class="info"><b>${a.name}</b><small>${a.description}</small></div>${a.unlocked ? '<span class="check">✓</span>' : '<span style="color:#555">🔒</span>'}`; list.appendChild(div); }); }
-async function fetchStats(){ const s = await (await fetch('/api/stats')).json(); document.getElementById('statsList').innerHTML = `<div class="stat-row"><span>Chests opened</span><span>${fmt(s.chestsOpened)}</span></div><div class="stat-row"><span>Total gold earned</span><span>${fmt(s.totalGoldEarned)}g</span></div><div class="stat-row"><span>Items sold</span><span>${fmt(s.totalItemsSold)}</span></div><div class="stat-row"><span>Unique items discovered</span><span>${s.uniqueItemsDiscovered}</span></div><div class="stat-row"><span>Time played</span><span>${fmtTime(s.timePlayedSeconds)}</span></div>`; }
+async function fetchCollection(){ 
+  const items = await (await fetch('/api/collection')).json(); 
+  const list = document.getElementById('collList'); 
+  list.innerHTML = items.length ? '' : '<p style="color:#777; padding:20px; text-align:center">No items discovered yet.</p>'; 
+  items.forEach(it => { 
+    const div = document.createElement('div'); 
+    div.className = 'coll-item ' + getRarityName(it.rarity); 
+    div.innerHTML = `<span><b>[${getRarityName(it.rarity)}]</b> ${it.name}</span><span style="color:#9a93c9">×${it.count}</span>`; 
+    list.appendChild(div); 
+  }); 
+}
 
-async function openChest(){ const btn = document.getElementById('chestBtn'); btn.classList.remove('shake'); void btn.offsetWidth; btn.classList.add('shake'); const res = await fetch('/api/open',{method:'POST'}); const d = await res.json(); if(d.error){ toast(d.error,false); return; } const it = d.item; let msg = `✨ ${iconFor(it)} [${it.rarity}] ${it.name}!`; if(it.isSerial) msg = `🌟 SERIAL DROP! #${it.serialNumber} ${it.name}!`; toast(msg, true, it.isSerial); refreshTab(); }
-async function equipItem(i, ev){ const d = await (await fetch(`/api/equip/${i}`,{method:'POST'})).json(); if(d.error){ toast(d.error,false); return; } toast(d.message); await fetchInventory(); tick(); }
-async function sellItem(i, ev){ const d = await (await fetch(`/api/sell/${i}`,{method:'POST'})).json(); if(d.error){ toast(d.error,false); return; } floatText('+'+fmt(d.value)+'g', ev.clientX, ev.clientY); toast(d.message); await fetchInventory(); tick(); }
-async function sellAll(){ const d = await (await fetch('/api/sellall',{method:'POST'})).json(); if(d.error){ toast(d.error,false); return; } toast(d.message); await fetchInventory(); tick(); }
-async function unequipItem(slot){ const d = await (await fetch(`/api/unequip/${slot}`,{method:'POST'})).json(); if(d.error){ toast(d.error,false); return; } toast(d.message); await fetchInventory(); tick(); }
+async function fetchAchievements(){ 
+  const items = await (await fetch('/api/achievements')).json(); 
+  const list = document.getElementById('achieveList'); 
+  list.innerHTML = ''; 
+  items.forEach(a => { 
+    const div = document.createElement('div'); 
+    div.className = 'achieve' + (a.unlocked ? '' : ' locked'); 
+    div.innerHTML = `<span class="icon">${a.icon}</span><div class="info"><b>${a.name}</b><small>${a.description}</small></div>${a.unlocked ? '<span class="check">✓</span>' : '<span style="color:#555">🔒</span>'}`; 
+    list.appendChild(div); 
+  }); 
+}
+
+async function fetchStats(){ 
+  const s = await (await fetch('/api/stats')).json(); 
+  document.getElementById('statsList').innerHTML = `<div class="stat-row"><span>Chests opened</span><span>${fmt(s.chestsOpened)}</span></div><div class="stat-row"><span>Total gold earned</span><span>${fmt(s.totalGoldEarned)}g</span></div><div class="stat-row"><span>Items sold</span><span>${fmt(s.totalItemsSold)}</span></div><div class="stat-row"><span>Unique items discovered</span><span>${s.uniqueItemsDiscovered}</span></div><div class="stat-row"><span>Time played</span><span>${fmtTime(s.timePlayedSeconds)}</span></div>`; 
+}
+
+async function openChest(){ 
+  const btn = document.getElementById('chestBtn'); 
+  btn.classList.remove('shake'); 
+  void btn.offsetWidth; 
+  btn.classList.add('shake'); 
+  const res = await fetch('/api/open',{method:'POST'}); 
+  const d = await res.json(); 
+  if(d.error){ toast(d.error,false); return; } 
+  const it = d.item; 
+  let msg = `✨ ${iconFor(it)} [${getRarityName(it.rarity)}] ${it.name}!`; 
+  if(it.isSerial) msg = `🌟 SERIAL DROP! #${it.serialNumber} ${it.name}!`; 
+  toast(msg, true, it.isSerial); 
+  refreshTab(); 
+}
+
+async function equipItem(i, ev){ 
+  const d = await (await fetch(`/api/equip/${i}`,{method:'POST'})).json(); 
+  if(d.error){ toast(d.error,false); return; } 
+  toast(d.message); 
+  await fetchInventory(); 
+  tick(); 
+}
+
+async function sellItem(i, ev){ 
+  const d = await (await fetch(`/api/sell/${i}`,{method:'POST'})).json(); 
+  if(d.error){ toast(d.error,false); return; } 
+  floatText('+'+fmt(d.value)+'g', ev.clientX, ev.clientY); 
+  toast(d.message); 
+  await fetchInventory(); 
+  tick(); 
+}
+
+async function sellAll(){ 
+  const d = await (await fetch('/api/sellall',{method:'POST'})).json(); 
+  if(d.error){ toast(d.error,false); return; } 
+  toast(d.message); 
+  await fetchInventory(); 
+  tick(); 
+}
+
+async function unequipItem(slot){ 
+  const d = await (await fetch(`/api/unequip/${slot}`,{method:'POST'})).json(); 
+  if(d.error){ toast(d.error,false); return; } 
+  toast(d.message); 
+  await fetchInventory(); 
+  tick(); 
+}
+
 async function toggleAutoSell(enabled){ await fetch(`/api/autosell?enabled=${enabled}`,{method:'POST'}); }
 async function toggleAutoOpen(enabled){ await fetch(`/api/autoopen/toggle?enabled=${enabled}`,{method:'POST'}); }
 async function buyUpgrade(type){ const d = await (await fetch(`/api/upgrade/${type}`,{method:'POST'})).json(); if(d.error){ toast(d.error,false); return; } toast(d.message); tick(); }
