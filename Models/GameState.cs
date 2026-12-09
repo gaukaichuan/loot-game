@@ -18,6 +18,11 @@ namespace LootGame.Models
         public int AutoCollectorLevel { get; set; }
         public int MerchantSkillLevel { get; set; }
         public int AutoOpenLevel { get; set; }
+        
+        // NEW: Auto-Open Settings
+        public bool IsAutoOpenEnabled { get; set; } = false;
+        public LocationId AutoOpenLocation { get; set; } = LocationId.Village;
+
         public DateTime LastTick { get; set; } = DateTime.UtcNow;
         public DateTime LastSeen { get; set; } = DateTime.UtcNow;
         public DateTime LastAutoOpen { get; set; } = DateTime.UtcNow;
@@ -37,8 +42,6 @@ namespace LootGame.Models
         public Dictionary<string, CollectionEntry> Collection { get; set; } = new Dictionary<string, CollectionEntry>();
         public Dictionary<string, DateTime> UnlockedAchievements { get; set; } = new Dictionary<string, DateTime>();
         public List<Item> Inventory { get; set; } = new List<Item>();
-        
-        // NEW: Equipment System
         public Dictionary<string, Item> EquippedItems { get; set; } = new Dictionary<string, Item>();
     }
 }
