@@ -26,8 +26,11 @@ app.MapGet("/api/status", (Player player, LootGenerator generator) => {
 
 app.MapGet("/api/inventory", (Player player) => Results.Ok(player.Inventory));
 app.MapPost("/api/open", (Player player) => { try { var item = player.OpenChest(); return Results.Ok(new { item, newAchievements = player.CheckAchievements() }); } catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); } });
-app.MapPost("/api/sell/{index}", (int index, Player player) => { var sold = player.SellItem(index); return sold != null ? Results.Ok(new { message = $"Sold {sold.Name}!", value = (int)(sold.Value * player.SellMultiplier) }) : Results.BadRequest(new { error = "Invalid item." }); });
-app.MapPost("/api/sellall", (Player player) => { if (player.Inventory.Count == 0) return Results.BadRequest(new { error = "Inventory empty." }); int earned = player.SellAll(); return Results.Ok(new { message = $"Sold everything for {earned}g!", totalEarned = earned }); });
+app.MapPost("/api/sell/{index}", (int index, Player player) => { 
+    var sold = player.SellItem(index); 
+    return sold != null ? Results.Ok(new { message = $"Sold {sold.Name}!", value = (int)(sold.Value * player.SellMultiplier) }) : Results.BadRequest(new { error = "Cannot sell this item." }); 
+});
+app.MapPost("/api/sellall", (Player player) => { if (player.Inventory.Count == 0) return Results.BadRequest(new { error = "Inventory empty." }); int earned = player.SellAll(); return Results.Ok(new { message = $"Sold non-serial items for {earned}g!", totalEarned = earned }); });
 app.MapPost("/api/equip/{index}", (int index, Player player) => { var item = player.EquipItem(index); return item != null ? Results.Ok(new { message = $"Equipped {item.Name}!", slot = item.Slot }) : Results.BadRequest(new { error = "Cannot equip." }); });
 app.MapPost("/api/unequip/{slot}", (string slot, Player player) => { var item = player.UnequipItem(slot); return item != null ? Results.Ok(new { message = $"Unequipped {item.Name}!" }) : Results.BadRequest(new { error = "Nothing equipped." }); });
 
@@ -40,6 +43,12 @@ app.MapPost("/api/upgrade/serial", (Player player) => player.BuySerialHunter() ?
 app.MapPost("/api/autosell", (List<string> rarities, Player player) => { player.SetAutoSellRarities(rarities); return Results.Ok(new { rarities }); });
 app.MapPost("/api/autoopen/toggle", (bool enabled, Player player) => { player.SetAutoOpenEnabled(enabled); return Results.Ok(new { enabled }); });
 
+// NEW: Reset Serial Collection Endpoint
+app.MapPost("/api/reset-serials", (Player player) => { 
+    player.ResetSerialCollection(); 
+    return Results.Ok(new { message = "Serial collection reset! You can find them again." }); 
+});
+
 app.MapGet("/api/event", (Player player) => { player.CheckAndTriggerEvents(); return Results.Ok(new { activeEvent = player.ActiveEvent, endTime = player.EventEndTime, timeLeft = Math.Max(0, (player.EventEndTime - DateTime.UtcNow).TotalSeconds) }); });
 app.MapGet("/api/locations", (Player player) => { player.UpdatePassiveGold(); var unlocked = player.UnlockedLocations; var list = Locations.All.Select(loc => new { loc.Id, loc.Name, loc.Icon, loc.UnlockCost, loc.MinRarity, isUnlocked = unlocked.Contains(loc.Id), isCurrent = player.CurrentLocation == loc.Id, canUnlock = player.CanUnlock(loc.Id) }); return Results.Ok(list); });
 app.MapPost("/api/location/unlock", (LocationId locationId, Player player) => player.UnlockLocation(locationId) ? Results.Ok(new { message = "Location Unlocked!" }) : Results.BadRequest(new { error = "Cannot unlock." }));
@@ -49,10 +58,6 @@ app.MapGet("/api/stats", (Player player) => { player.UpdatePassiveGold(); return
 app.MapGet("/api/collection", (Player player) => { var list = player.Collection.Select(kvp => new { name = kvp.Key, rarity = kvp.Value.Rarity.ToString(), firstFound = kvp.Value.FirstFound, count = kvp.Value.Count }).OrderByDescending(x => x.rarity).ThenBy(x => x.name); return Results.Ok(list); });
 app.MapGet("/api/achievements", (Player player) => { var unlocked = player.UnlockedAchievements; var list = Achievements.All.Select(a => new { a.Id, a.Name, a.Icon, a.Description, unlocked = unlocked.ContainsKey(a.Id), unlockedAt = unlocked.ContainsKey(a.Id) ? unlocked[a.Id] : (DateTime?)null }); return Results.Ok(list); });
 app.MapGet("/api/market", (LootGenerator generator) => Results.Ok(generator.GetAllPossibleItems()));
-
-// --- NEW: Drop Rates Endpoint ---
-app.MapGet("/api/droprates", (Player player, LootGenerator generator) => 
-    Results.Ok(generator.GetDropRates(player.SerialHunterLevel, player.CurrentLocation))
-);
+app.MapGet("/api/droprates", (Player player, LootGenerator generator) => Results.Ok(generator.GetDropRates(player.SerialHunterLevel, player.CurrentLocation)));
 
 app.MapFallbackToFile("index.html"); app.Run();
