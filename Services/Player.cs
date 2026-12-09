@@ -38,7 +38,6 @@ namespace LootGame.Services
         public IReadOnlyDictionary<string, CollectionEntry> Collection => _state.Collection;
         public IReadOnlyDictionary<string, DateTime> UnlockedAchievements => _state.UnlockedAchievements;
 
-        // NEW: Prestige
         public int SoulShards => _state.SoulShards;
         public int Rebirths => _state.Rebirths;
         public double PrestigeMultiplier => 1.0 + (_state.SoulShards * 0.10);
@@ -55,7 +54,6 @@ namespace LootGame.Services
         private double GetTotalSerialGpsBonus() { double b = 0; foreach (var i in _state.EquippedItems.Values) { if (i.IsSerial) b += i.PassiveGpsBonus; } return b; }
         private double GetTotalSerialSellBonus() { double b = 0; foreach (var i in _state.EquippedItems.Values) { if (i.IsSerial) b += i.PassiveSellBonus; } return b; }
 
-        // NEW: Achievement bonus calculation
         private (int gps, double sell) GetAchievementBonus() {
             int gps = 0; double sell = 0;
             if (_state.UnlockedAchievements.ContainsKey("first_rare")) sell += 0.01;
@@ -138,7 +136,6 @@ namespace LootGame.Services
             }
         }
 
-        // UPDATED: Inventory Stacking - merges identical items
         public void AddItem(Item item) {
             if (item.IsSerial && !_state.ObtainedSerialNumbers.Contains(item.SerialNumber)) {
                 _state.ObtainedSerialNumbers.Add(item.SerialNumber);
@@ -149,7 +146,6 @@ namespace LootGame.Services
                 RecordCollection(item); Save(); return;
             }
             
-            // Stack identical non-serial items
             if (!item.IsSerial) {
                 var existing = _state.Inventory.FirstOrDefault(i => i.Name == item.Name && i.Rarity == item.Rarity && !i.IsSerial);
                 if (existing != null) {
@@ -177,7 +173,6 @@ namespace LootGame.Services
             var item = _state.Inventory[index]; 
             if (item.IsSerial) return null;
             
-            // Sell one from the stack
             item.Count--;
             int value = (int)(item.Value * SellMultiplier);
             _state.Gold += value; _state.TotalGoldEarned += value; _state.TotalItemsSold++;
@@ -199,7 +194,6 @@ namespace LootGame.Services
             return total; 
         }
 
-        // NEW: Sell all items of a specific rarity
         public int SellAllOfRarity(Rarity rarity) {
             UpdatePassiveGold();
             var toSell = _state.Inventory.Where(i => i.Rarity == rarity && !i.IsSerial).ToList();
@@ -211,12 +205,12 @@ namespace LootGame.Services
             return total;
         }
 
-        // NEW: Prestige / Rebirth
         public (bool canRebirth, int shardsToGain) GetRebirthInfo() {
             int pending = PendingSoulShards - _state.SoulShards;
             return (_state.TotalGoldEarned >= RebirthThreshold && pending > 0, Math.Max(0, pending));
         }
 
+        // --- FIXED: Rebirth now restores Serial items ---
         public bool Rebirth() {
             var (canRebirth, shardsToGain) = GetRebirthInfo();
             if (!canRebirth) return false;
@@ -224,7 +218,10 @@ namespace LootGame.Services
             _state.SoulShards += shardsToGain;
             _state.Rebirths++;
             
-            // Reset progress but keep prestige + serials
+            // Save the list of Serial Numbers you have found
+            var foundSerialIds = new List<string>(_state.ObtainedSerialNumbers);
+            
+            // Reset standard progress
             _state.Gold = 100;
             _state.GoldPerSecond = 1;
             _state.SellMultiplier = 1.0;
@@ -234,16 +231,37 @@ namespace LootGame.Services
             _state.SerialHunterLevel = 0;
             _state.IsAutoOpenEnabled = false;
             _state.AutoSellRarities = new List<string>();
+            
             _state.Inventory = new List<Item>();
             _state.EquippedItems = new Dictionary<string, Item>();
+            
             _state.ChestsOpened = 0;
-            _state.TotalGoldEarned = 0;
+            _state.TotalGoldEarned = 0; 
             _state.TotalItemsSold = 0;
             _state.TimePlayedSeconds = 0;
             _state.CurrentLocation = LocationId.Village;
             _state.UnlockedLocations = new List<LocationId> { LocationId.Village };
             _state.Collection = new Dictionary<string, CollectionEntry>();
             _state.UnlockedAchievements = new Dictionary<string, DateTime>();
+
+            // FIX: Add all previously found Serial items back to your inventory
+            foreach (var serialId in foundSerialIds) {
+                var template = _generator.SerialItems.FirstOrDefault(s => s.SerialNumber == serialId);
+                if (template != null) {
+                    _state.Inventory.Add(new Item {
+                        Name = template.Name,
+                        Rarity = template.Rarity,
+                        Value = template.Value,
+                        Emoji = template.Emoji,
+                        Slot = template.Slot,
+                        SerialNumber = template.SerialNumber,
+                        PassiveDescription = template.PassiveDescription,
+                        PassiveGpsBonus = template.PassiveGpsBonus,
+                        PassiveSellBonus = template.PassiveSellBonus,
+                        Count = 1
+                    });
+                }
+            }
             
             Save();
             return true;
