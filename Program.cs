@@ -37,7 +37,6 @@ app.MapPost("/api/upgrade/merchant", (Player player) => player.BuyMerchantSkill(
 app.MapPost("/api/upgrade/autoopen", (Player player) => player.BuyAutoOpen() ? Results.Ok(new { message = "Auto-Opener upgraded!", level = player.AutoOpenLevel }) : Results.BadRequest(new { error = "Not enough gold." }));
 app.MapPost("/api/upgrade/serial", (Player player) => player.BuySerialHunter() ? Results.Ok(new { message = "Serial Hunter upgraded!", level = player.SerialHunterLevel }) : Results.BadRequest(new { error = "Not enough gold." }));
 
-// UPDATED: Accepts a list of rarities
 app.MapPost("/api/autosell", (List<string> rarities, Player player) => { player.SetAutoSellRarities(rarities); return Results.Ok(new { rarities }); });
 app.MapPost("/api/autoopen/toggle", (bool enabled, Player player) => { player.SetAutoOpenEnabled(enabled); return Results.Ok(new { enabled }); });
 
@@ -45,9 +44,15 @@ app.MapGet("/api/event", (Player player) => { player.CheckAndTriggerEvents(); re
 app.MapGet("/api/locations", (Player player) => { player.UpdatePassiveGold(); var unlocked = player.UnlockedLocations; var list = Locations.All.Select(loc => new { loc.Id, loc.Name, loc.Icon, loc.UnlockCost, loc.MinRarity, isUnlocked = unlocked.Contains(loc.Id), isCurrent = player.CurrentLocation == loc.Id, canUnlock = player.CanUnlock(loc.Id) }); return Results.Ok(list); });
 app.MapPost("/api/location/unlock", (LocationId locationId, Player player) => player.UnlockLocation(locationId) ? Results.Ok(new { message = "Location Unlocked!" }) : Results.BadRequest(new { error = "Cannot unlock." }));
 app.MapPost("/api/location/travel", (LocationId locationId, Player player) => { player.SetCurrentLocation(locationId); return Results.Ok(new { message = "Traveled!" }); });
+
 app.MapGet("/api/stats", (Player player) => { player.UpdatePassiveGold(); return Results.Ok(new { chestsOpened = player.ChestsOpened, totalGoldEarned = player.TotalGoldEarned, totalItemsSold = player.TotalItemsSold, timePlayedSeconds = player.TimePlayedSeconds, uniqueItemsDiscovered = player.Collection.Count }); });
 app.MapGet("/api/collection", (Player player) => { var list = player.Collection.Select(kvp => new { name = kvp.Key, rarity = kvp.Value.Rarity.ToString(), firstFound = kvp.Value.FirstFound, count = kvp.Value.Count }).OrderByDescending(x => x.rarity).ThenBy(x => x.name); return Results.Ok(list); });
 app.MapGet("/api/achievements", (Player player) => { var unlocked = player.UnlockedAchievements; var list = Achievements.All.Select(a => new { a.Id, a.Name, a.Icon, a.Description, unlocked = unlocked.ContainsKey(a.Id), unlockedAt = unlocked.ContainsKey(a.Id) ? unlocked[a.Id] : (DateTime?)null }); return Results.Ok(list); });
 app.MapGet("/api/market", (LootGenerator generator) => Results.Ok(generator.GetAllPossibleItems()));
+
+// --- NEW: Drop Rates Endpoint ---
+app.MapGet("/api/droprates", (Player player, LootGenerator generator) => 
+    Results.Ok(generator.GetDropRates(player.SerialHunterLevel, player.CurrentLocation))
+);
 
 app.MapFallbackToFile("index.html"); app.Run();
