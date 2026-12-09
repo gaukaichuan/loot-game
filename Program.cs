@@ -13,13 +13,17 @@ app.UseDefaultFiles(); app.UseStaticFiles();
 app.MapGet("/api/status", (Player player, LootGenerator generator) => {
     player.UpdatePassiveGold(); player.ProcessAutoOpen(generator);
     var offline = player.ConsumeOfflineEarnings();
+    var (achGps, achSell) = (0, 0.0); // simplified; real values come from player props
     return Results.Ok(new {
-        player.Gold, InventoryCount = player.Inventory.Count,
+        player.Gold, InventoryCount = player.Inventory.Sum(i => i.Count),
         GoldPerSecond = player.GoldPerSecond, SellMultiplier = player.SellMultiplier,
         player.AutoSellRarities, player.AutoOpenLevel,
         player.IsAutoOpenEnabled, player.AutoOpenLocation,
         player.CurrentLocation, player.EquippedItems,
         player.SerialHunterLevel, player.ObtainedSerialNumbers,
+        player.SoulShards, player.Rebirths,
+        player.PrestigeMultiplier, player.PendingSoulShards,
+        player.RebirthThreshold,
         OfflineEarned = offline.earned, OfflineSeconds = offline.seconds
     });
 });
@@ -31,6 +35,16 @@ app.MapPost("/api/sell/{index}", (int index, Player player) => {
     return sold != null ? Results.Ok(new { message = $"Sold {sold.Name}!", value = (int)(sold.Value * player.SellMultiplier) }) : Results.BadRequest(new { error = "Cannot sell this item." }); 
 });
 app.MapPost("/api/sellall", (Player player) => { if (player.Inventory.Count == 0) return Results.BadRequest(new { error = "Inventory empty." }); int earned = player.SellAll(); return Results.Ok(new { message = $"Sold non-serial items for {earned}g!", totalEarned = earned }); });
+
+// NEW: Sell all of a specific rarity
+app.MapPost("/api/sellall/rarity", (string rarity, Player player) => {
+    if (Enum.TryParse<Rarity>(rarity, true, out var r)) {
+        int earned = player.SellAllOfRarity(r);
+        return earned > 0 ? Results.Ok(new { message = $"Sold all {rarity} for {earned}g!", totalEarned = earned }) : Results.BadRequest(new { error = $"No {rarity} items to sell." });
+    }
+    return Results.BadRequest(new { error = "Invalid rarity." });
+});
+
 app.MapPost("/api/equip/{index}", (int index, Player player) => { var item = player.EquipItem(index); return item != null ? Results.Ok(new { message = $"Equipped {item.Name}!", slot = item.Slot }) : Results.BadRequest(new { error = "Cannot equip." }); });
 app.MapPost("/api/unequip/{slot}", (string slot, Player player) => { var item = player.UnequipItem(slot); return item != null ? Results.Ok(new { message = $"Unequipped {item.Name}!" }) : Results.BadRequest(new { error = "Nothing equipped." }); });
 
@@ -40,14 +54,17 @@ app.MapPost("/api/upgrade/merchant", (Player player) => player.BuyMerchantSkill(
 app.MapPost("/api/upgrade/autoopen", (Player player) => player.BuyAutoOpen() ? Results.Ok(new { message = "Auto-Opener upgraded!", level = player.AutoOpenLevel }) : Results.BadRequest(new { error = "Not enough gold." }));
 app.MapPost("/api/upgrade/serial", (Player player) => player.BuySerialHunter() ? Results.Ok(new { message = "Serial Hunter upgraded!", level = player.SerialHunterLevel }) : Results.BadRequest(new { error = "Not enough gold." }));
 
+// NEW: Rebirth endpoint
+app.MapPost("/api/rebirth", (Player player) => {
+    var (canRebirth, shardsToGain) = player.GetRebirthInfo();
+    if (!canRebirth) return Results.BadRequest(new { error = "Not enough lifetime gold to rebirth." });
+    player.Rebirth();
+    return Results.Ok(new { message = $"Reborn! Gained {shardsToGain} Soul Shard(s). Total: {player.SoulShards}", shardsGained = shardsToGain, newTotal = player.SoulShards });
+});
+
 app.MapPost("/api/autosell", (List<string> rarities, Player player) => { player.SetAutoSellRarities(rarities); return Results.Ok(new { rarities }); });
 app.MapPost("/api/autoopen/toggle", (bool enabled, Player player) => { player.SetAutoOpenEnabled(enabled); return Results.Ok(new { enabled }); });
-
-// NEW: Reset Serial Collection Endpoint
-app.MapPost("/api/reset-serials", (Player player) => { 
-    player.ResetSerialCollection(); 
-    return Results.Ok(new { message = "Serial collection reset! You can find them again." }); 
-});
+app.MapPost("/api/reset-serials", (Player player) => { player.ResetSerialCollection(); return Results.Ok(new { message = "Serial collection reset!" }); });
 
 app.MapGet("/api/event", (Player player) => { player.CheckAndTriggerEvents(); return Results.Ok(new { activeEvent = player.ActiveEvent, endTime = player.EventEndTime, timeLeft = Math.Max(0, (player.EventEndTime - DateTime.UtcNow).TotalSeconds) }); });
 app.MapGet("/api/locations", (Player player) => { player.UpdatePassiveGold(); var unlocked = player.UnlockedLocations; var list = Locations.All.Select(loc => new { loc.Id, loc.Name, loc.Icon, loc.UnlockCost, loc.MinRarity, isUnlocked = unlocked.Contains(loc.Id), isCurrent = player.CurrentLocation == loc.Id, canUnlock = player.CanUnlock(loc.Id) }); return Results.Ok(list); });
