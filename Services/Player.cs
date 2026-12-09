@@ -26,8 +26,8 @@ namespace LootGame.Services
         public DateTime EventEndTime => _state.EventEndTime;
         public LocationId CurrentLocation => _state.CurrentLocation;
         public List<LocationId> UnlockedLocations => _state.UnlockedLocations;
-        public List<string> AutoSellRarities => _state.AutoSellRarities; // NEW
-        public List<string> ObtainedSerialNumbers => _state.ObtainedSerialNumbers; // NEW
+        public List<string> AutoSellRarities => _state.AutoSellRarities;
+        public List<string> ObtainedSerialNumbers => _state.ObtainedSerialNumbers;
         public IReadOnlyList<Item> Inventory => _state.Inventory;
         public Dictionary<string, Item> EquippedItems => _state.EquippedItems;
         public int SerialHunterLevel => _state.SerialHunterLevel;
@@ -92,7 +92,6 @@ namespace LootGame.Services
             int cost = 50; UpdatePassiveGold(); 
             if (_state.Gold < cost) throw new InvalidOperationException("Not enough gold"); 
             _state.Gold -= cost; _state.ChestsOpened++; 
-            // Pass ObtainedSerialNumbers to ensure uniqueness
             var item = _generator.GenerateLoot(_state.CurrentLocation, _state.SerialHunterLevel, _state.ObtainedSerialNumbers); 
             AddItem(item); CheckAchievements(); return item; 
         }
@@ -113,14 +112,14 @@ namespace LootGame.Services
             }
         }
 
-        // UPDATED: Handles new Auto-sell logic and Serial tracking
+        // --- CRITICAL FIX: Auto-sell protection for Serial Items ---
         public void AddItem(Item item) {
             // Track Serial Number globally
             if (item.IsSerial && !_state.ObtainedSerialNumbers.Contains(item.SerialNumber)) {
                 _state.ObtainedSerialNumbers.Add(item.SerialNumber);
             }
 
-            // Auto-sell logic: Check if rarity is selected AND item is not a precious Serial item
+            // Auto-sell logic: NEVER sell a Serial item, even if rarity matches
             if (_state.AutoSellRarities.Contains(item.Rarity.ToString()) && !item.IsSerial) {
                 int value = (int)(item.Value * SellMultiplier);
                 _state.Gold += value; _state.TotalGoldEarned += value; _state.TotalItemsSold++;
@@ -151,7 +150,6 @@ namespace LootGame.Services
         public bool BuyAutoOpen() { UpdatePassiveGold(); var (cost, _) = GetAutoOpenInfo(); if (_state.Gold >= cost) { _state.Gold -= cost; _state.AutoOpenLevel++; _state.LastAutoOpen = DateTime.UtcNow; Save(); return true; } return false; }
         public bool BuySerialHunter() { UpdatePassiveGold(); var (cost, _) = GetSerialHunterInfo(); if (_state.Gold >= cost) { _state.Gold -= cost; _state.SerialHunterLevel++; Save(); return true; } return false; }
 
-        // NEW: Update auto-sell settings
         public void SetAutoSellRarities(List<string> rarities) { _state.AutoSellRarities = rarities ?? new List<string>(); Save(); }
         public void SetAutoOpenEnabled(bool enabled) { _state.IsAutoOpenEnabled = enabled; Save(); }
 
