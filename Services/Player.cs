@@ -257,7 +257,6 @@ namespace LootGame.Services
             return true;
         }
 
-        // --- NEW: Recovery Method ---
         public void RecoverSerials(LootGenerator generator) {
             foreach (var template in generator.SerialItems) {
                 if (!_state.ObtainedSerialNumbers.Contains(template.SerialNumber)) {
@@ -276,6 +275,32 @@ namespace LootGame.Services
                     });
                 }
             }
+            Save();
+        }
+
+        // --- NEW: Remove Serials from Inventory Only ---
+        public void ClearSerialsFromInventory() {
+            _state.Inventory.RemoveAll(i => i.IsSerial);
+            
+            // Safely remove only Serial items from equipped slots
+            var serialSlots = _state.EquippedItems.Where(kvp => kvp.Value.IsSerial).Select(kvp => kvp.Key).ToList();
+            foreach(var slot in serialSlots) {
+                _state.EquippedItems.Remove(slot);
+            }
+            Save();
+        }
+
+        // --- NEW: Purge All Serials Completely ---
+        public void PurgeAllSerials() {
+            _state.Inventory.RemoveAll(i => i.IsSerial);
+            
+            // Safely remove only Serial items from equipped slots
+            var serialSlots = _state.EquippedItems.Where(kvp => kvp.Value.IsSerial).Select(kvp => kvp.Key).ToList();
+            foreach(var slot in serialSlots) {
+                _state.EquippedItems.Remove(slot);
+            }
+            
+            _state.ObtainedSerialNumbers.Clear();
             Save();
         }
 
