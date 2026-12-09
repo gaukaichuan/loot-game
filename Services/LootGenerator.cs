@@ -7,12 +7,7 @@ namespace LootGame.Services
 {
     public class LootGenerator
     {
-        private readonly Dictionary<Rarity, double> _weights = new Dictionary<Rarity, double>
-        {
-            { Rarity.Common, 50 }, { Rarity.Uncommon, 25 }, { Rarity.Rare, 15 },
-            { Rarity.Epic, 7 }, { Rarity.Legendary, 2.5 }, { Rarity.Mythic, 0.5 }
-        };
-
+        // Base values and emojis remain the same
         private readonly Dictionary<Rarity, int> _values = new Dictionary<Rarity, int>
         {
             { Rarity.Common, 10 }, { Rarity.Uncommon, 50 }, { Rarity.Rare, 250 },
@@ -61,13 +56,43 @@ namespace LootGame.Services
 
         private readonly Random _random = new Random();
 
-        // UPDATED: Now accepts obtainedSerials to ensure uniqueness
+        // --- NEW: Dynamic Rarity Logic ---
+        private Dictionary<Rarity, double> GetDynamicWeights(int luckLevel)
+        {
+            // Base weights
+            double common = 50;
+            double uncommon = 25;
+            double rare = 15;
+            double epic = 7;
+            double legendary = 2.5;
+            double mythic = 0.5;
+
+            // Shift weights based on Serial Hunter Level (Luck)
+            // Lower rarities decrease, higher rarities increase
+            common = Math.Max(5, common - (luckLevel * 1.5));
+            uncommon = Math.Max(5, uncommon - (luckLevel * 0.5));
+            rare = rare + (luckLevel * 1.0);
+            epic = epic + (luckLevel * 1.5);
+            legendary = legendary + (luckLevel * 2.0);
+            mythic = mythic + (luckLevel * 3.0);
+
+            return new Dictionary<Rarity, double>
+            {
+                { Rarity.Common, common },
+                { Rarity.Uncommon, uncommon },
+                { Rarity.Rare, rare },
+                { Rarity.Epic, epic },
+                { Rarity.Legendary, legendary },
+                { Rarity.Mythic, mythic }
+            };
+        }
+
         public Item GenerateLoot(LocationId location, int serialHunterLevel, List<string> obtainedSerials)
         {
+            // 1. Check for Serial Drop (Uses serialHunterLevel for chance)
             double baseChance = 0.00000001;
             double skillBonus = serialHunterLevel * 0.0005;
             
-            // Filter out serial items the player already owns
             var availableSerials = SerialItems.Where(s => !obtainedSerials.Contains(s.SerialNumber)).ToList();
 
             if (availableSerials.Any() && _random.NextDouble() < (baseChance + skillBonus))
@@ -84,18 +109,33 @@ namespace LootGame.Services
                 };
             }
 
+            // 2. Normal Drop Logic (Uses Dynamic Weights based on serialHunterLevel)
             var locDef = Locations.All.First(l => l.Id == location);
             int minIndex = (int)locDef.MinRarity;
-            var filteredWeights = _weights.Where(kvp => (int)kvp.Key >= minIndex).ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
+            
+            // Get the adjusted weights for this player's luck level
+            var dynamicWeights = GetDynamicWeights(serialHunterLevel);
+
+            // Filter weights based on location minimum rarity
+            var filteredWeights = dynamicWeights
+                .Where(kvp => (int)kvp.Key >= minIndex)
+                .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
+
             double totalWeight = filteredWeights.Values.Sum();
             double roll = _random.NextDouble() * totalWeight;
             double cumulative = 0;
+            
             Rarity rolledRarity = locDef.MinRarity;
-            foreach (var kvp in filteredWeights) { cumulative += kvp.Value; if (roll <= cumulative) { rolledRarity = kvp.Key; break; } }
+            foreach (var kvp in filteredWeights) 
+            { 
+                cumulative += kvp.Value; 
+                if (roll <= cumulative) { rolledRarity = kvp.Key; break; } 
+            }
 
             string[] items = _lootTable[rolledRarity];
             string itemName = items[_random.Next(items.Length)];
             string slot = "None";
+            
             if (itemName.Contains("Sword") || itemName.Contains("Dagger") || itemName.Contains("Staff") || itemName.Contains("Bow") || itemName.Contains("Hammer") || itemName.Contains("Blade")) slot = "Weapon";
             else if (itemName.Contains("Shield") || itemName.Contains("Armor") || itemName.Contains("Helm") || itemName.Contains("Mail") || itemName.Contains("Cloak")) slot = "Armor";
             else if (itemName.Contains("Ring") || itemName.Contains("Amulet") || itemName.Contains("Feather") || itemName.Contains("Pelt")) slot = "Accessory";
