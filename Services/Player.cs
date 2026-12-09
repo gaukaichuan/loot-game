@@ -210,7 +210,6 @@ namespace LootGame.Services
             return (_state.TotalGoldEarned >= RebirthThreshold && pending > 0, Math.Max(0, pending));
         }
 
-        // --- FIXED: Rebirth now restores Serial items ---
         public bool Rebirth() {
             var (canRebirth, shardsToGain) = GetRebirthInfo();
             if (!canRebirth) return false;
@@ -218,10 +217,8 @@ namespace LootGame.Services
             _state.SoulShards += shardsToGain;
             _state.Rebirths++;
             
-            // Save the list of Serial Numbers you have found
             var foundSerialIds = new List<string>(_state.ObtainedSerialNumbers);
             
-            // Reset standard progress
             _state.Gold = 100;
             _state.GoldPerSecond = 1;
             _state.SellMultiplier = 1.0;
@@ -244,27 +241,42 @@ namespace LootGame.Services
             _state.Collection = new Dictionary<string, CollectionEntry>();
             _state.UnlockedAchievements = new Dictionary<string, DateTime>();
 
-            // FIX: Add all previously found Serial items back to your inventory
             foreach (var serialId in foundSerialIds) {
                 var template = _generator.SerialItems.FirstOrDefault(s => s.SerialNumber == serialId);
                 if (template != null) {
                     _state.Inventory.Add(new Item {
-                        Name = template.Name,
-                        Rarity = template.Rarity,
-                        Value = template.Value,
-                        Emoji = template.Emoji,
-                        Slot = template.Slot,
-                        SerialNumber = template.SerialNumber,
-                        PassiveDescription = template.PassiveDescription,
-                        PassiveGpsBonus = template.PassiveGpsBonus,
-                        PassiveSellBonus = template.PassiveSellBonus,
-                        Count = 1
+                        Name = template.Name, Rarity = template.Rarity, Value = template.Value,
+                        Emoji = template.Emoji, Slot = template.Slot, SerialNumber = template.SerialNumber,
+                        PassiveDescription = template.PassiveDescription, PassiveGpsBonus = template.PassiveGpsBonus,
+                        PassiveSellBonus = template.PassiveSellBonus, Count = 1
                     });
                 }
             }
             
             Save();
             return true;
+        }
+
+        // --- NEW: Recovery Method ---
+        public void RecoverSerials(LootGenerator generator) {
+            foreach (var template in generator.SerialItems) {
+                if (!_state.ObtainedSerialNumbers.Contains(template.SerialNumber)) {
+                    _state.ObtainedSerialNumbers.Add(template.SerialNumber);
+                }
+                
+                bool inInventory = _state.Inventory.Any(i => i.SerialNumber == template.SerialNumber);
+                bool isEquipped = _state.EquippedItems.Values.Any(i => i.SerialNumber == template.SerialNumber);
+                
+                if (!inInventory && !isEquipped) {
+                    _state.Inventory.Add(new Item {
+                        Name = template.Name, Rarity = template.Rarity, Value = template.Value,
+                        Emoji = template.Emoji, Slot = template.Slot, SerialNumber = template.SerialNumber,
+                        PassiveDescription = template.PassiveDescription, PassiveGpsBonus = template.PassiveGpsBonus,
+                        PassiveSellBonus = template.PassiveSellBonus, Count = 1
+                    });
+                }
+            }
+            Save();
         }
 
         public (int cost, int nextGps) GetAutoCollectorInfo() => ((int)(50 * Math.Pow(1.5, _state.AutoCollectorLevel)), _state.GoldPerSecond + 1);
