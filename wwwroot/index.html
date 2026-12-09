@@ -45,15 +45,30 @@
   .tab:hover { color:#fff; }
   .tab-content { display:none; }
   .tab-content.active { display:block; }
+  
+  /* FIX: Updated item styling to allow wrapping */
   .item { display:flex; justify-content:space-between; align-items:center; padding:12px 14px; margin:8px 0; border-radius:12px; background:rgba(255,255,255,.05); border-left:4px solid #555; animation: slideIn .35s ease; }
-  .item .name { display:flex; align-items:center; gap:10px; }
+  .item .name { display:flex; align-items:center; gap:10px; flex-wrap: wrap; }
   .item .icon { font-size:1.4rem; width:32px; height:32px; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,.07); border-radius:8px; }
+  
   @keyframes slideIn { from{opacity:0; transform:translateY(8px)} to{opacity:1; transform:none} }
   .item.Common{border-color:#9aa0a6} .item.Uncommon{border-color:#51cf66} .item.Rare{border-color:#4dabf7} .item.Epic{border-color:#cc5de8} .item.Legendary{border-color:#ffd43b; box-shadow:0 0 14px rgba(255,212,59,.4)} .item.Mythic{border-color:#ff6b6b; box-shadow:0 0 16px rgba(255,107,107,.55); animation: pulse 1.6s infinite}
   .item.Serial { border: 2px solid transparent; border-image: linear-gradient(45deg, #ff00cc, #3333ff, #00ffcc, #ff00cc) 1; box-shadow: 0 0 20px rgba(255, 0, 204, 0.6); animation: serialGlow 2s infinite alternate; background: rgba(0,0,0,0.3); }
   @keyframes serialGlow { 0% { box-shadow: 0 0 10px #ff00cc; } 100% { box-shadow: 0 0 25px #00ffcc; } }
   .serial-tag { font-size: 0.7rem; color: #00ffcc; font-weight: bold; margin-left: 5px; background: rgba(0,0,0,0.5); padding: 2px 6px; border-radius: 4px; }
-  .passive-tag { font-size: 0.75rem; color: #ffd43b; margin-left: 5px; }
+  
+  /* FIX: Perks are now bright green, bold, and have a dark background to pop out */
+  .passive-tag { 
+      font-size: 0.75rem; 
+      color: #40c057; 
+      margin-left: 5px; 
+      background: rgba(0,0,0,0.4); 
+      padding: 2px 8px; 
+      border-radius: 6px; 
+      font-weight: bold;
+      border: 1px solid rgba(64, 192, 87, 0.3);
+  }
+  
   @keyframes pulse { 0%,100%{box-shadow:0 0 12px rgba(255,107,107,.4)} 50%{box-shadow:0 0 26px rgba(255,107,107,.85)} }
   .sell-one, .equip-one { background:#495057; color:#fff; padding:6px 12px; font-size:.85rem; margin-left:5px; }
   .sell-one:hover, .equip-one:hover { background:#e94560; }
@@ -272,21 +287,32 @@ async function fetchUpgrades(){
   document.getElementById('btn-serial').disabled = playerGold < d.serialHunter.cost;
 }
 
+// FIX: Updated fetchInventory to properly display perks
 async function fetchInventory(){
   const items = await (await fetch('/api/inventory')).json();
   const list = document.getElementById('invList');
   list.innerHTML = items.length ? '' : '<p style="color:#777; padding:20px; text-align:center">Empty — open a chest!</p>';
+  
   items.forEach((it,i)=>{
     const div = document.createElement('div');
     div.className = 'item ' + it.rarity + (it.isSerial ? ' Serial' : '');
     
     const perkText = it.isSerial ? it.passiveDescription : getRarityPerks(it.rarity);
-    const perkHtml = (it.slot !== 'None') ? `<span class="passive-tag">[${perkText}]</span>` : '';
+    const perkHtml = (it.slot !== 'None' && perkText) ? `<span class="passive-tag">${perkText}</span>` : '';
     
     const equipBtn = it.slot !== 'None' ? `<button class="equip-one" onclick="equipItem(${i}, event)">Equip</button>` : '';
     const serialHtml = it.isSerial ? `<span class="serial-tag">#${it.serialNumber}</span>` : '';
     
-    div.innerHTML = `<span class="name"><span class="icon">${iconFor(it)}</span><b>[${it.rarity}]</b> ${it.name} ${serialHtml} ${perkHtml}</span><span>${equipBtn}<button class="sell-one" onclick="sellItem(${i}, event)">Sell ${fmt(it.value)}g</button></span>`;
+    div.innerHTML = `
+      <span class="name">
+        <span class="icon">${iconFor(it)}</span>
+        <div style="display:flex; flex-direction:column; align-items:flex-start;">
+          <span><b style="color:${getRarityColor(it.rarity)}">[${it.rarity}]</b> ${it.name} ${serialHtml}</span>
+          ${perkHtml}
+        </div>
+      </span>
+      <span>${equipBtn}<button class="sell-one" onclick="sellItem(${i}, event)">Sell ${fmt(it.value)}g</button></span>
+    `;
     list.appendChild(div);
   });
 }
