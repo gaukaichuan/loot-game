@@ -4,7 +4,7 @@ namespace LootGame.Models
 
     public static class Achievements
     {
-        // FIX: Explicitly typed array to prevent CS0826 compiler error
+        // FIX: Changed from new[] to new AchievementDef[]
         public static readonly AchievementDef[] All = new AchievementDef[]
         {
             new("first_chest",      "First Steps",        "📦", "Open your first chest"),
