@@ -13,6 +13,9 @@ namespace LootGame.Models
         public double PassiveGpsBonus { get; set; } = 0;
         public double PassiveSellBonus { get; set; } = 0;
 
+        // NEW: Stacking count (defaults to 1 for existing saves)
+        public int Count { get; set; } = 1;
+
         public bool IsSerial => !string.IsNullOrEmpty(SerialNumber);
     }
 }
