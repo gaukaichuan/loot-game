@@ -35,10 +35,56 @@ namespace LootGame.Services
             { Rarity.Mythic, new string[] { "Echo of the Ancients", "Tear of the Cosmos", "Fragment of the Void", "Chronos Shard", "Godslayer Blade" } }
         };
 
+        // THE 20 SERIAL NUMBER ITEMS
+        public readonly List<Item> SerialItems = new List<Item>
+        {
+            new Item { Name = "Rusty Iron Sword", Rarity = Rarity.Common, Value = 100, Emoji = "🗡️", Slot = "Weapon", SerialNumber = "MCM-C-000001", PassiveDescription = "+10 Gold/sec", PassiveGpsBonus = 10 },
+            new Item { Name = "Wooden Guardian Shield", Rarity = Rarity.Common, Value = 100, Emoji = "🛡️", Slot = "Armor", SerialNumber = "MCM-C-000002", PassiveDescription = "+1% Sell Value", PassiveSellBonus = 0.01 },
+            new Item { Name = "Silver Fang Dagger", Rarity = Rarity.Uncommon, Value = 500, Emoji = "🗡️", Slot = "Weapon", SerialNumber = "MCM-U-000003", PassiveDescription = "+50 Gold/sec", PassiveGpsBonus = 50 },
+            new Item { Name = "Emerald Ring", Rarity = Rarity.Uncommon, Value = 500, Emoji = "💍", Slot = "Accessory", SerialNumber = "MCM-U-000004", PassiveDescription = "+2% Sell Value", PassiveSellBonus = 0.02 },
+            new Item { Name = "Frostbite Staff", Rarity = Rarity.Rare, Value = 2500, Emoji = "🪄", Slot = "Weapon", SerialNumber = "MCM-R-000005", PassiveDescription = "+250 Gold/sec", PassiveGpsBonus = 250 },
+            new Item { Name = "Dragon Scale Armor", Rarity = Rarity.Rare, Value = 2500, Emoji = "🥋", Slot = "Armor", SerialNumber = "MCM-R-000006", PassiveDescription = "+5% Sell Value", PassiveSellBonus = 0.05 },
+            new Item { Name = "Void Crystal Blade", Rarity = Rarity.Epic, Value = 10000, Emoji = "🗡️", Slot = "Weapon", SerialNumber = "MCM-E-000007", PassiveDescription = "+1000 Gold/sec", PassiveGpsBonus = 1000 },
+            new Item { Name = "Phoenix Feather", Rarity = Rarity.Epic, Value = 10000, Emoji = "🪶", Slot = "Accessory", SerialNumber = "MCM-E-000008", PassiveDescription = "+10% Sell Value", PassiveSellBonus = 0.10 },
+            new Item { Name = "King's Excalibur", Rarity = Rarity.Legendary, Value = 50000, Emoji = "⚔️", Slot = "Weapon", SerialNumber = "MCM-L-000009", PassiveDescription = "+5000 Gold/sec", PassiveGpsBonus = 5000 },
+            new Item { Name = "Crown of Eternity", Rarity = Rarity.Legendary, Value = 50000, Emoji = "👑", Slot = "Artifact", SerialNumber = "MCM-L-000010", PassiveDescription = "+20% Sell Value", PassiveSellBonus = 0.20 },
+            new Item { Name = "Infernal Demonblade", Rarity = Rarity.Mythic, Value = 250000, Emoji = "🗡️", Slot = "Weapon", SerialNumber = "MCM-M-000011", PassiveDescription = "+25000 Gold/sec", PassiveGpsBonus = 25000 },
+            new Item { Name = "Celestial Orb", Rarity = Rarity.Mythic, Value = 250000, Emoji = "🔮", Slot = "Artifact", SerialNumber = "MCM-M-000012", PassiveDescription = "+50% Sell Value", PassiveSellBonus = 0.50 },
+            new Item { Name = "Golden Treasure Compass", Rarity = Rarity.Rare, Value = 2500, Emoji = "🧭", Slot = "Accessory", SerialNumber = "MCM-R-000013", PassiveDescription = "+1000 Gold/sec", PassiveGpsBonus = 1000 },
+            new Item { Name = "Chronos Pocket Watch", Rarity = Rarity.Epic, Value = 10000, Emoji = "⏳", Slot = "Accessory", SerialNumber = "MCM-E-000014", PassiveDescription = "+10% Sell Value", PassiveSellBonus = 0.10 },
+            new Item { Name = "Ancient Dragon Egg", Rarity = Rarity.Legendary, Value = 50000, Emoji = "🥚", Slot = "Artifact", SerialNumber = "MCM-L-000015", PassiveDescription = "+10000 Gold/sec", PassiveGpsBonus = 10000 },
+            new Item { Name = "Forbidden Spellbook", Rarity = Rarity.Mythic, Value = 250000, Emoji = "📖", Slot = "Artifact", SerialNumber = "MCM-M-000016", PassiveDescription = "+50000 Gold/sec", PassiveGpsBonus = 50000 },
+            new Item { Name = "Wings of Rebirth", Rarity = Rarity.Legendary, Value = 50000, Emoji = "🪽", Slot = "Armor", SerialNumber = "MCM-L-000017", PassiveDescription = "+25% Sell Value", PassiveSellBonus = 0.25 },
+            new Item { Name = "Shadow King's Skull", Rarity = Rarity.Mythic, Value = 250000, Emoji = "💀", Slot = "Artifact", SerialNumber = "MCM-M-000018", PassiveDescription = "+100000 Gold/sec", PassiveGpsBonus = 100000 },
+            new Item { Name = "Dragon Emperor's Crown", Rarity = Rarity.Mythic, Value = 250000, Emoji = "👑", Slot = "Armor", SerialNumber = "MCM-M-000019", PassiveDescription = "+100% Sell Value", PassiveSellBonus = 1.00 },
+            new Item { Name = "Infinity Heart", Rarity = Rarity.Mythic, Value = 1000000, Emoji = "❤️‍🔥", Slot = "Artifact", SerialNumber = "MCM-M-000020", PassiveDescription = "+500000 Gold/sec & +200% Sell", PassiveGpsBonus = 500000, PassiveSellBonus = 2.00 }
+        };
+
         private readonly Random _random = new Random();
 
-        public Item GenerateLoot(LocationId location)
+        public Item GenerateLoot(LocationId location, int serialHunterLevel)
         {
+            // 1. CHECK FOR SERIAL DROP
+            // 0.000001% = 0.00000001, 0.05% = 0.0005
+            double baseChance = 0.00000001; 
+            double skillBonus = serialHunterLevel * 0.0005; 
+            double totalChance = baseChance + skillBonus;
+
+            if (_random.NextDouble() < totalChance)
+            {
+                Item serialItem = SerialItems[_random.Next(SerialItems.Count)];
+                // Return a copy to prevent reference issues
+                return new Item { 
+                    Name = serialItem.Name, Rarity = serialItem.Rarity, Value = serialItem.Value, 
+                    Emoji = serialItem.Emoji, Slot = serialItem.Slot, 
+                    SerialNumber = serialItem.SerialNumber, 
+                    PassiveDescription = serialItem.PassiveDescription,
+                    PassiveGpsBonus = serialItem.PassiveGpsBonus,
+                    PassiveSellBonus = serialItem.PassiveSellBonus
+                };
+            }
+
+            // 2. NORMAL DROP LOGIC
             var locDef = Locations.All.First(l => l.Id == location);
             int minIndex = (int)locDef.MinRarity;
 
@@ -54,31 +100,32 @@ namespace LootGame.Services
             foreach (var kvp in filteredWeights)
             {
                 cumulative += kvp.Value;
-                if (roll <= cumulative)
-                {
-                    rolledRarity = kvp.Key;
-                    break;
-                }
+                if (roll <= cumulative) { rolledRarity = kvp.Key; break; }
             }
 
             string[] items = _lootTable[rolledRarity];
             string itemName = items[_random.Next(items.Length)];
-            
-            // Assign Slot based on item name (Simple logic)
+
             string slot = "None";
             if (itemName.Contains("Sword") || itemName.Contains("Dagger") || itemName.Contains("Staff") || itemName.Contains("Bow") || itemName.Contains("Hammer") || itemName.Contains("Blade")) slot = "Weapon";
             else if (itemName.Contains("Shield") || itemName.Contains("Armor") || itemName.Contains("Helm") || itemName.Contains("Mail") || itemName.Contains("Cloak")) slot = "Armor";
             else if (itemName.Contains("Ring") || itemName.Contains("Amulet") || itemName.Contains("Feather") || itemName.Contains("Pelt")) slot = "Accessory";
             else if (itemName.Contains("Chalice") || itemName.Contains("Crystal") || itemName.Contains("Gem") || itemName.Contains("Heart") || itemName.Contains("Shard") || itemName.Contains("Echo") || itemName.Contains("Tear") || itemName.Contains("Fragment")) slot = "Artifact";
 
-            return new Item
-            {
-                Name = itemName,
-                Rarity = rolledRarity,
-                Value = _values[rolledRarity],
-                Emoji = _emojis[rolledRarity],
-                Slot = slot
-            };
+            return new Item { Name = itemName, Rarity = rolledRarity, Value = _values[rolledRarity], Emoji = _emojis[rolledRarity], Slot = slot };
+        }
+
+        // Helper for Market Tab
+        public List<Item> GetAllPossibleItems()
+        {
+            List<Item> all = new List<Item>();
+            foreach(var kvp in _lootTable) {
+                foreach(var name in kvp.Value) {
+                    all.Add(new Item { Name = name, Rarity = kvp.Key, Value = _values[kvp.Key], Emoji = _emojis[kvp.Key] });
+                }
+            }
+            all.AddRange(SerialItems);
+            return all.OrderByDescending(i => i.Rarity).ThenBy(i => i.Value).ToList();
         }
     }
 }
