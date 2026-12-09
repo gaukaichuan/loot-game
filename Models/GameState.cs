@@ -19,7 +19,9 @@ namespace LootGame.Models
         public int MerchantSkillLevel { get; set; }
         public int AutoOpenLevel { get; set; }
         
-        // NEW: Auto-Open Settings
+        // NEW: Serial Hunter Skill Level
+        public int SerialHunterLevel { get; set; } = 0;
+
         public bool IsAutoOpenEnabled { get; set; } = false;
         public LocationId AutoOpenLocation { get; set; } = LocationId.Village;
 
