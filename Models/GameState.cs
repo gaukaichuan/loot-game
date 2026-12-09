@@ -25,10 +25,12 @@ namespace LootGame.Models
 
         public List<string> AutoSellRarities { get; set; } = new List<string>();
         public List<string> ObtainedSerialNumbers { get; set; } = new List<string>();
-
-        // NEW: Prestige / Rebirth
-        public int SoulShards { get; set; } = 0;
-        public int Rebirths { get; set; } = 0;
+        
+        // NEW: Serial discovery history (serialNumber -> discovery date)
+        public Dictionary<string, DateTime> SerialDiscoveryHistory { get; set; } = new Dictionary<string, DateTime>();
+        
+        // NEW: Completion reward flag
+        public bool SerialCompletionRewardClaimed { get; set; } = false;
 
         public DateTime LastTick { get; set; } = DateTime.UtcNow;
         public DateTime LastSeen { get; set; } = DateTime.UtcNow;
@@ -42,6 +44,9 @@ namespace LootGame.Models
         public int TotalItemsSold { get; set; }
         public double TimePlayedSeconds { get; set; }
 
+        // NEW: Chest opening history (last 50)
+        public List<ChestOpenRecord> ChestHistory { get; set; } = new List<ChestOpenRecord>();
+
         public LocationId CurrentLocation { get; set; } = LocationId.Village;
         public List<LocationId> UnlockedLocations { get; set; } = new List<LocationId> { LocationId.Village };
 
@@ -49,5 +54,9 @@ namespace LootGame.Models
         public Dictionary<string, DateTime> UnlockedAchievements { get; set; } = new Dictionary<string, DateTime>();
         public List<Item> Inventory { get; set; } = new List<Item>();
         public Dictionary<string, Item> EquippedItems { get; set; } = new Dictionary<string, Item>();
+
+        // Prestige
+        public int SoulShards { get; set; } = 0;
+        public int Rebirths { get; set; } = 0;
     }
 }
