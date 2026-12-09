@@ -4,19 +4,18 @@ namespace LootGame.Models
 
     public static class Achievements
     {
-        // FIX: Changed from new[] to new AchievementDef[]
         public static readonly AchievementDef[] All = new AchievementDef[]
         {
-            new("first_chest",      "First Steps",        "📦", "Open your first chest"),
-            new("first_rare",       "Something Shiny",    "🔵", "Obtain a Rare item"),
-            new("first_gold",       "Golden Touch",       "🟡", "Obtain a Gold item"),
-            new("first_mythic",     "Legendary!",         "🟣", "Obtain a Mythic item"),
-            new("first_mysterious", "Beyond Understanding","🔴", "Obtain a Mysterious item"),
-            new("hoarder_10k",      "Hoarder",            "💰", "Hold 10,000g at once"),
-            new("hoarder_100k",     "Dragon's Hoard",     "🐉", "Hold 100,000g at once"),
-            new("chestaholic_100",  "Chestaholic",        "🏆", "Open 100 chests"),
-            new("rich_1m",          "Millionaire",        "👑", "Earn 1,000,000g total"),
-            new("collector_10",     "Collector",          "📚", "Discover 10 unique items"),
+            new AchievementDef("first_chest", "First Steps", "📦", "Open your first chest"),
+            new AchievementDef("first_rare", "Something Shiny", "🔵", "Obtain a Rare item"),
+            new AchievementDef("first_epic", "Epic Find", "🟣", "Obtain an Epic item"),
+            new AchievementDef("first_legendary", "Legendary!", "🟡", "Obtain a Legendary item"),
+            new AchievementDef("first_mythic", "Beyond Understanding", "🔴", "Obtain a Mythic item"),
+            new AchievementDef("hoarder_10k", "Hoarder", "💰", "Hold 10,000g at once"),
+            new AchievementDef("hoarder_100k", "Dragon's Hoard", "🐉", "Hold 100,000g at once"),
+            new AchievementDef("chestaholic_100", "Chestaholic", "🏆", "Open 100 chests"),
+            new AchievementDef("rich_1m", "Millionaire", "👑", "Earn 1,000,000g total"),
+            new AchievementDef("collector_10", "Collector", "📚", "Discover 10 unique items")
         };
     }
 }
