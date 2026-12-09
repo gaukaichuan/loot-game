@@ -111,9 +111,244 @@
   .serial-box .item-display { font-size: 4rem; margin: 20px 0; animation: float 3s ease-in-out infinite; }
   @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-10px)} }
   .serial-box button { margin-top: 20px; padding: 12px 30px; background: linear-gradient(90deg, #ff00cc, #00ffcc); color: white; font-size: 1.1rem; border: none; border-radius: 30px; cursor: pointer; box-shadow: 0 0 20px rgba(255, 0, 204, 0.5); }
-  
+
   .btn-reset { background: #e94560; color: white; padding: 8px 16px; border-radius: 8px; margin-top: 15px; font-size: 0.9rem; }
   .btn-reset:hover { background: #ff6b81; }
+
+  /* ============================================
+     SERIAL COLLECTION - FOLDER TAB CARD DESIGN
+     ============================================ */
+  
+  .serial-collection-header {
+      text-align: center;
+      margin-bottom: 25px;
+      padding: 25px;
+      background: linear-gradient(135deg, rgba(255,0,204,0.1), rgba(0,255,204,0.1));
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,0.1);
+  }
+  .serial-collection-header h2 {
+      font-size: 1.8rem;
+      background: linear-gradient(90deg, #ff00cc, #00ffcc);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      margin-bottom: 10px;
+  }
+  .serial-collection-header p {
+      color: #9a93c9;
+      font-size: 0.95rem;
+  }
+  
+  .serial-progress-container {
+      background: rgba(0,0,0,0.4);
+      border-radius: 12px;
+      height: 32px;
+      overflow: hidden;
+      margin: 20px 0;
+      border: 1px solid rgba(255,255,255,0.1);
+      position: relative;
+  }
+  .serial-progress-bar {
+      background: linear-gradient(90deg, #ff00cc, #00ffcc, #ff00cc);
+      background-size: 200% 100%;
+      animation: shimmer 2s linear infinite;
+      height: 100%;
+      transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: 0 0 15px rgba(0, 255, 204, 0.5);
+  }
+  @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+  }
+  .serial-progress-text {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.9rem;
+      font-weight: bold;
+      color: white;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+  }
+
+  /* FOLDER TAB CARD GRID */
+  .serial-card-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 25px;
+      padding: 10px 0;
+  }
+  @media (max-width: 700px) {
+      .serial-card-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 450px) {
+      .serial-card-grid { grid-template-columns: 1fr; }
+  }
+
+  /* THE FOLDER TAB CARD */
+  .serial-card {
+      position: relative;
+      background: rgba(20, 15, 40, 0.8);
+      border-radius: 4px 12px 12px 12px;
+      padding: 25px 15px 15px;
+      min-height: 200px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.3s ease;
+      cursor: pointer;
+      border: 2px solid rgba(255,255,255,0.08);
+  }
+  
+  /* The folder tab at top-left - matches your sketch */
+  .serial-card::before {
+      content: '';
+      position: absolute;
+      top: -10px;
+      left: 20px;
+      width: 60px;
+      height: 14px;
+      background: rgba(255,255,255,0.15);
+      border-radius: 6px 6px 0 0;
+      border: 2px solid rgba(255,255,255,0.08);
+      border-bottom: none;
+  }
+  
+  /* Rarity-colored top border accent */
+  .serial-card::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      border-radius: 4px 12px 0 0;
+  }
+  .serial-card.rarity-Common::after { background: #9aa0a6; }
+  .serial-card.rarity-Uncommon::after { background: #51cf66; }
+  .serial-card.rarity-Rare::after { background: #4dabf7; }
+  .serial-card.rarity-Epic::after { background: #cc5de8; }
+  .serial-card.rarity-Legendary::after { background: #ffd43b; box-shadow: 0 0 10px #ffd43b; }
+  .serial-card.rarity-Mythic::after { background: #ff6b6b; box-shadow: 0 0 10px #ff6b6b; }
+
+  /* OWNED card - glowing and alive */
+  .serial-card.owned {
+      border-color: rgba(0, 255, 204, 0.4);
+      box-shadow: 0 0 20px rgba(0, 255, 204, 0.2), inset 0 0 20px rgba(0, 255, 204, 0.05);
+      animation: cardGlow 3s ease-in-out infinite alternate;
+  }
+  .serial-card.owned::before {
+      background: linear-gradient(90deg, #ff00cc, #00ffcc);
+      box-shadow: 0 0 10px rgba(0, 255, 204, 0.5);
+  }
+  @keyframes cardGlow {
+      0% { box-shadow: 0 0 15px rgba(255, 0, 204, 0.3), inset 0 0 15px rgba(255, 0, 204, 0.05); }
+      100% { box-shadow: 0 0 25px rgba(0, 255, 204, 0.4), inset 0 0 25px rgba(0, 255, 204, 0.1); }
+  }
+  .serial-card.owned:hover {
+      transform: translateY(-5px) scale(1.02);
+      box-shadow: 0 10px 30px rgba(0, 255, 204, 0.4);
+  }
+
+  /* MISSING card - locked and dimmed */
+  .serial-card.missing {
+      opacity: 0.4;
+      filter: grayscale(0.7);
+      border-style: dashed;
+  }
+  .serial-card.missing::before {
+      background: rgba(255,255,255,0.05);
+  }
+  .serial-card.missing:hover {
+      opacity: 0.6;
+      filter: grayscale(0.5);
+  }
+
+  /* Card content */
+  .serial-card .card-serial {
+      position: absolute;
+      top: 8px;
+      right: 12px;
+      font-size: 0.7rem;
+      color: #00ffcc;
+      font-weight: bold;
+      letter-spacing: 1px;
+      background: rgba(0,0,0,0.5);
+      padding: 3px 8px;
+      border-radius: 4px;
+  }
+  .serial-card.missing .card-serial {
+      color: #555;
+  }
+  
+  .serial-card .card-icon {
+      font-size: 3rem;
+      margin-bottom: 10px;
+      filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5));
+  }
+  .serial-card.missing .card-icon {
+      font-size: 2.5rem;
+      opacity: 0.3;
+  }
+  
+  .serial-card .card-name {
+      font-size: 0.9rem;
+      font-weight: bold;
+      text-align: center;
+      margin-bottom: 8px;
+      line-height: 1.2;
+  }
+  .serial-card.missing .card-name {
+      color: #555;
+      font-style: italic;
+  }
+  
+  .serial-card .card-rarity {
+      font-size: 0.75rem;
+      font-weight: bold;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 8px;
+  }
+  
+  .serial-card .card-passive {
+      font-size: 0.75rem;
+      color: #40c057;
+      text-align: center;
+      background: rgba(0,0,0,0.3);
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(64, 192, 87, 0.3);
+  }
+  .serial-card.missing .card-passive {
+      color: #555;
+      border-color: rgba(255,255,255,0.1);
+      background: rgba(0,0,0,0.2);
+  }
+  
+  .serial-card .card-status {
+      position: absolute;
+      bottom: 10px;
+      right: 12px;
+      font-size: 1.2rem;
+  }
+
+  /* Holographic shimmer for owned cards */
+  .serial-card.owned .holo-shimmer {
+      position: absolute;
+      top: 0; left: -100%;
+      width: 100%; height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
+      animation: holoSweep 4s ease-in-out infinite;
+      pointer-events: none;
+  }
+  @keyframes holoSweep {
+      0%, 100% { left: -100%; }
+      50% { left: 100%; }
+  }
 </style>
 </head>
 <body>
@@ -182,12 +417,29 @@
   <div id="toast"></div>
   <div class="tabs">
     <div class="tab active" data-tab="inventory">🎒 Inventory</div>
+    <div class="tab" data-tab="serials">🌟 Serials</div>
     <div class="tab" data-tab="market">🏪 Market</div>
     <div class="tab" data-tab="collection">📚 Collection</div>
     <div class="tab" data-tab="achievements">🏆 Achievements</div>
     <div class="tab" data-tab="stats">📊 Stats</div>
   </div>
   <div class="tab-content active" id="tab-inventory"><div id="invList"></div></div>
+  
+  <!-- NEW: Beautiful Serial Collection Tab with Folder Tab Cards -->
+  <div class="tab-content" id="tab-serials">
+      <div class="serial-collection-header">
+          <h2>🌟 Serial Collection 🌟</h2>
+          <p>20 unique items exist in the world. How many have you found?</p>
+          <div class="serial-progress-container">
+              <div class="serial-progress-bar" id="serialProgressBar" style="width: 0%"></div>
+              <div class="serial-progress-text" id="serialProgressText">0 / 20 Found</div>
+          </div>
+      </div>
+      <div class="serial-card-grid" id="serialCardGrid">
+          <!-- Cards injected by JS -->
+      </div>
+  </div>
+  
   <div class="tab-content" id="tab-market"><div id="marketList" class="market-list">Loading market data...</div></div>
   <div class="tab-content" id="tab-collection"><div id="collList"></div></div>
   <div class="tab-content" id="tab-achievements"><div id="achieveList"></div></div>
@@ -196,8 +448,6 @@
       <h3 style="margin-top: 20px; color: #ffd43b; font-size: 1rem;">🎲 Current Drop Rates</h3>
       <p style="font-size: 0.8rem; color: #777; margin-bottom: 10px;">Based on your Luck Level & Current Location</p>
       <div id="dropRatesList"></div>
-      
-      <!-- NEW: Reset Serials Button -->
       <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.1);">
           <h3 style="color: #ff6b6b; font-size: 1rem; margin-bottom: 10px;">⚠️ Danger Zone</h3>
           <p style="font-size: 0.8rem; color: #9a93c9; margin-bottom: 10px;">If you accidentally sold a Serial item, click below to reset your collection. The item will be able to drop again!</p>
@@ -210,6 +460,7 @@
 let playerGold = 0; let playerAutoOpenLevel = 0; let playerSerialLevel = 0; let currentTab = 'inventory';
 let currentSellMultiplier = 1.0;
 let obtainedSerials = []; 
+let allSerialItems = [];
 
 const ICON_MAP = { "Rusty Dagger":"🗡️","Wooden Shield":"🪵","Torn Cloak":"🧥","Stale Bread":"🍞","Copper Coin":"🪙", "Iron Sword":"⚔️","Leather Armor":"🦺","Silver Ring":"💍","Health Potion":"🧪","Wolf Pelt":"🐺", "Steel Longsword":"🤺","Mithril Helm":"⛑️","Ruby Amulet":"📿","Elven Bow":"🏹","Magic Scroll":"📜", "Enchanted Staff":"🪄","Dragon Scale Mail":"🐲","Phoenix Feather":"🪶","Void Crystal":"🔮","Soul Gem":"💠", "Excalibur":"👑⚔️","Crown of Kings":"🤴","Aegis of Light":"✨","Thunder God's Hammer":"⚡🔨","Immortal's Heart":"💖", "Echo of the Ancients":"👻","Tear of the Cosmos":"🌠","Fragment of the Void":"🌑","Chronos Shard":"⌛","Godslayer Blade":"☠️🗡️", "Rusty Iron Sword":"🪝","Wooden Guardian Shield":"🛡️","Silver Fang Dagger":"🦷","Emerald Ring":"💚","Frostbite Staff":"❄️🪄", "Dragon Scale Armor":"🐉🛡️","Void Crystal Blade":"🌌🗡️","King's Excalibur":"👑⚔️","Crown of Eternity":"♾️👑", "Infernal Demonblade":"😈🗡️","Celestial Orb":"🌟🔮","Golden Treasure Compass":"🧭✨","Chronos Pocket Watch":"🕰️", "Ancient Dragon Egg":"🥚🔥","Forbidden Spellbook":"📕🔒","Wings of Rebirth":"🦅✨","Shadow King's Skull":"💀👑", "Dragon Emperor's Crown":"🐲👑","Infinity Heart":"♾️❤️‍🔥" };
 
@@ -243,6 +494,7 @@ document.querySelectorAll('.tab').forEach(t => { t.onclick = () => { document.qu
 
 async function refreshTab(){ 
   if (currentTab === 'inventory') await fetchInventory(); 
+  else if (currentTab === 'serials') await fetchSerialCollection(); 
   else if (currentTab === 'market') await fetchMarket(); 
   else if (currentTab === 'collection') await fetchCollection(); 
   else if (currentTab === 'achievements') await fetchAchievements(); 
@@ -317,13 +569,60 @@ async function fetchInventory(){
     const perkHtml = (it.slot !== 'None' && perkText) ? `<span class="passive-tag">${perkText}</span>` : '';
     const equipBtn = it.slot !== 'None' ? `<button class="equip-one" onclick="equipItem(${i}, event)">Equip</button>` : '';
     const serialHtml = it.isSerial ? `<span class="serial-tag">#${it.serialNumber}</span>` : '';
-    
-    // FIX: Hide sell button for Serial items
     const sellBtn = it.isSerial ? '' : `<button class="sell-one" onclick="sellItem(${i}, event)">Sell ${fmt(Math.floor(it.value * currentSellMultiplier))}g</button>`;
 
     div.innerHTML = `<span class="name"><span class="icon">${iconFor(it)}</span><div style="display:flex; flex-direction:column; align-items:flex-start;"><span><b style="color:${getRarityColor(it.rarity)}">[${rarityName}]</b> ${it.name} ${serialHtml}</span>${perkHtml}</div></span><span>${equipBtn}${sellBtn}</span>`;
     list.appendChild(div);
   });
+}
+
+// ============================================
+// BEAUTIFUL SERIAL COLLECTION WITH FOLDER TAB CARDS
+// ============================================
+async function fetchSerialCollection() {
+    if (allSerialItems.length === 0) {
+        const allItems = await (await fetch('/api/market')).json();
+        allSerialItems = allItems.filter(it => it.serialNumber && it.serialNumber !== "");
+    }
+    
+    const grid = document.getElementById('serialCardGrid');
+    grid.innerHTML = '';
+    
+    const ownedCount = obtainedSerials.length;
+    const totalCount = allSerialItems.length;
+    const progressPercent = (ownedCount / totalCount) * 100;
+    
+    document.getElementById('serialProgressBar').style.width = progressPercent + '%';
+    document.getElementById('serialProgressText').textContent = `${ownedCount} / ${totalCount} Found`;
+    
+    allSerialItems.forEach(item => {
+        const isOwned = obtainedSerials.includes(item.serialNumber);
+        const rarityName = getRarityName(item.rarity);
+        const rarityColor = getRarityColor(item.rarity);
+        
+        const card = document.createElement('div');
+        card.className = `serial-card rarity-${rarityName} ${isOwned ? 'owned' : 'missing'}`;
+        
+        card.innerHTML = `
+            <div class="holo-shimmer"></div>
+            <div class="card-serial">#${item.serialNumber}</div>
+            <div class="card-icon">${iconFor(item)}</div>
+            <div class="card-name" style="color: ${isOwned ? rarityColor : '#555'}">${item.name}</div>
+            <div class="card-rarity" style="color: ${rarityColor}">${rarityName}</div>
+            <div class="card-passive">${item.passiveDescription}</div>
+            <div class="card-status">${isOwned ? '✅' : '🔒'}</div>
+        `;
+        
+        card.onclick = () => {
+            if (isOwned) {
+                toast(`✨ ${item.name} - ${item.passiveDescription}`, true);
+            } else {
+                toast(`🔒 ${item.name} - Not yet discovered!`, false);
+            }
+        };
+        
+        grid.appendChild(card);
+    });
 }
 
 async function fetchMarket(){
@@ -367,12 +666,12 @@ async function fetchDropRates() {
   });
 }
 
-// NEW: Function to reset serial collection
 async function resetSerials() {
     if(confirm("Are you sure? This will clear your Serial collection. Any Serial items you sold will be able to drop again!")) {
         const d = await (await fetch('/api/reset-serials',{method:'POST'})).json();
         toast(d.message);
-        tick(); // Refresh UI
+        allSerialItems = [];
+        tick();
     }
 }
 
