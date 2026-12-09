@@ -350,13 +350,21 @@
       <div id="dropRatesList"></div>
       <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.1);">
           <h3 style="color: #ff6b6b; font-size: 1rem; margin-bottom: 10px;">⚠️ Danger Zone</h3>
-          <p style="font-size: 0.8rem; color: #9a93c9; margin-bottom: 10px;">If you accidentally sold a Serial item, click below to reset your collection. The item will be able to drop again!</p>
-          <button class="btn-reset" onclick="resetSerials()">🔄 Reset Serial Collection</button>
           
-          <!-- NEW RECOVERY BUTTON -->
-          <button class="btn-reset" style="background: #40c057; margin-top: 10px;" onclick="recoverSerials()">
-              🚑 Recover Lost Serials
-          </button>
+          <p style="font-size: 0.8rem; color: #9a93c9; margin-bottom: 10px;">
+              <b>Remove Serials from Inventory</b> — Checks inventory & equipment, then removes them.
+          </p>
+          <button class="btn-reset" onclick="clearSerials()">🗑️ Clear Serials from Inventory</button>
+          
+          <p style="font-size: 0.8rem; color: #9a93c9; margin: 15px 0 10px;">
+              <b>Purge All Serials</b> — Removes from inventory AND resets obtained list (items can drop again).
+          </p>
+          <button class="btn-reset" style="background: #ff6b6b;" onclick="purgeSerials()">💥 Purge All Serials</button>
+          
+          <p style="font-size: 0.8rem; color: #9a93c9; margin: 15px 0 10px;">
+              <b>Recover Lost Serials</b> — Add all missing serials back to inventory.
+          </p>
+          <button class="btn-reset" style="background: #40c057;" onclick="recoverSerials()">🚑 Recover Lost Serials</button>
       </div>
   </div>
 </div>
@@ -615,12 +623,30 @@ async function resetSerials() {
     }
 }
 
-// NEW: Recover Lost Serials Function
+// UPDATED: Smart Clear Function (No confirm needed, shows exact count)
+async function clearSerials() {
+    const d = await (await fetch('/api/clear-serials',{method:'POST'})).json();
+    toast(d.message, true);
+    allSerialItems = [];
+    tick();
+    refreshTab();
+}
+
+async function purgeSerials() {
+    if(confirm("⚠️ WARNING: This will remove ALL Serial items AND reset your obtained list.\n\nSerial items will be able to drop again!\n\nAre you sure?")) {
+        const d = await (await fetch('/api/purge-serials',{method:'POST'})).json();
+        toast(d.message, true);
+        allSerialItems = [];
+        tick();
+        refreshTab();
+    }
+}
+
 async function recoverSerials() {
     if(confirm("This will add ALL missing Serial items to your inventory. Are you sure?")) {
         const d = await (await fetch('/api/recover-serials',{method:'POST'})).json();
         toast(d.message, true);
-        allSerialItems = []; // Clear cache to force refresh
+        allSerialItems = [];
         tick();
         refreshTab();
     }
