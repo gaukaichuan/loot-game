@@ -111,6 +111,9 @@
   .serial-box .item-display { font-size: 4rem; margin: 20px 0; animation: float 3s ease-in-out infinite; }
   @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-10px)} }
   .serial-box button { margin-top: 20px; padding: 12px 30px; background: linear-gradient(90deg, #ff00cc, #00ffcc); color: white; font-size: 1.1rem; border: none; border-radius: 30px; cursor: pointer; box-shadow: 0 0 20px rgba(255, 0, 204, 0.5); }
+  
+  .btn-reset { background: #e94560; color: white; padding: 8px 16px; border-radius: 8px; margin-top: 15px; font-size: 0.9rem; }
+  .btn-reset:hover { background: #ff6b81; }
 </style>
 </head>
 <body>
@@ -188,12 +191,18 @@
   <div class="tab-content" id="tab-market"><div id="marketList" class="market-list">Loading market data...</div></div>
   <div class="tab-content" id="tab-collection"><div id="collList"></div></div>
   <div class="tab-content" id="tab-achievements"><div id="achieveList"></div></div>
-  <!-- UPDATED: Added Drop Rates section to Stats tab -->
   <div class="tab-content" id="tab-stats">
       <div id="statsList"></div>
       <h3 style="margin-top: 20px; color: #ffd43b; font-size: 1rem;">🎲 Current Drop Rates</h3>
       <p style="font-size: 0.8rem; color: #777; margin-bottom: 10px;">Based on your Luck Level & Current Location</p>
       <div id="dropRatesList"></div>
+      
+      <!-- NEW: Reset Serials Button -->
+      <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.1);">
+          <h3 style="color: #ff6b6b; font-size: 1rem; margin-bottom: 10px;">⚠️ Danger Zone</h3>
+          <p style="font-size: 0.8rem; color: #9a93c9; margin-bottom: 10px;">If you accidentally sold a Serial item, click below to reset your collection. The item will be able to drop again!</p>
+          <button class="btn-reset" onclick="resetSerials()">🔄 Reset Serial Collection</button>
+      </div>
   </div>
 </div>
 
@@ -232,7 +241,6 @@ function showSerialModal(item) {
 
 document.querySelectorAll('.tab').forEach(t => { t.onclick = () => { document.querySelectorAll('.tab').forEach(x => x.classList.remove('active')); document.querySelectorAll('.tab-content').forEach(x => x.classList.remove('active')); t.classList.add('active'); currentTab = t.dataset.tab; document.getElementById('tab-'+currentTab).classList.add('active'); refreshTab(); }; });
 
-// UPDATED: Calls fetchDropRates when stats tab is active
 async function refreshTab(){ 
   if (currentTab === 'inventory') await fetchInventory(); 
   else if (currentTab === 'market') await fetchMarket(); 
@@ -310,10 +318,10 @@ async function fetchInventory(){
     const equipBtn = it.slot !== 'None' ? `<button class="equip-one" onclick="equipItem(${i}, event)">Equip</button>` : '';
     const serialHtml = it.isSerial ? `<span class="serial-tag">#${it.serialNumber}</span>` : '';
     
-    const actualPrice = Math.floor(it.value * currentSellMultiplier);
-    const basePriceText = currentSellMultiplier > 1.0 ? `<span style="font-size:0.7rem; color:#777; text-decoration:line-through;">${fmt(it.value)}g</span> ` : '';
+    // FIX: Hide sell button for Serial items
+    const sellBtn = it.isSerial ? '' : `<button class="sell-one" onclick="sellItem(${i}, event)">Sell ${fmt(Math.floor(it.value * currentSellMultiplier))}g</button>`;
 
-    div.innerHTML = `<span class="name"><span class="icon">${iconFor(it)}</span><div style="display:flex; flex-direction:column; align-items:flex-start;"><span><b style="color:${getRarityColor(it.rarity)}">[${rarityName}]</b> ${it.name} ${serialHtml}</span>${perkHtml}</div></span><span>${equipBtn}<button class="sell-one" onclick="sellItem(${i}, event)">Sell ${basePriceText}${fmt(actualPrice)}g</button></span>`;
+    div.innerHTML = `<span class="name"><span class="icon">${iconFor(it)}</span><div style="display:flex; flex-direction:column; align-items:flex-start;"><span><b style="color:${getRarityColor(it.rarity)}">[${rarityName}]</b> ${it.name} ${serialHtml}</span>${perkHtml}</div></span><span>${equipBtn}${sellBtn}</span>`;
     list.appendChild(div);
   });
 }
@@ -341,7 +349,6 @@ async function fetchCollection(){ const items = await (await fetch('/api/collect
 async function fetchAchievements(){ const items = await (await fetch('/api/achievements')).json(); const list = document.getElementById('achieveList'); list.innerHTML = ''; items.forEach(a => { const div = document.createElement('div'); div.className = 'achieve' + (a.unlocked ? '' : ' locked'); div.innerHTML = `<span class="icon">${a.icon}</span><div class="info"><b>${a.name}</b><small>${a.description}</small></div>${a.unlocked ? '<span class="check">✓</span>' : '<span style="color:#555">🔒</span>'}`; list.appendChild(div); }); }
 async function fetchStats(){ const s = await (await fetch('/api/stats')).json(); document.getElementById('statsList').innerHTML = `<div class="stat-row"><span>Chests opened</span><span>${fmt(s.chestsOpened)}</span></div><div class="stat-row"><span>Total gold earned</span><span>${fmt(s.totalGoldEarned)}g</span></div><div class="stat-row"><span>Items sold</span><span>${fmt(s.totalItemsSold)}</span></div><div class="stat-row"><span>Unique items discovered</span><span>${s.uniqueItemsDiscovered}</span></div><div class="stat-row"><span>Time played</span><span>${fmtTime(s.timePlayedSeconds)}</span></div>`; }
 
-// NEW: Fetch and display live drop rates
 async function fetchDropRates() {
   const rates = await (await fetch('/api/droprates')).json();
   const list = document.getElementById('dropRatesList');
@@ -358,6 +365,15 @@ async function fetchDropRates() {
         </div>`;
     }
   });
+}
+
+// NEW: Function to reset serial collection
+async function resetSerials() {
+    if(confirm("Are you sure? This will clear your Serial collection. Any Serial items you sold will be able to drop again!")) {
+        const d = await (await fetch('/api/reset-serials',{method:'POST'})).json();
+        toast(d.message);
+        tick(); // Refresh UI
+    }
 }
 
 async function openChest(){ 
