@@ -13,7 +13,6 @@ app.UseDefaultFiles(); app.UseStaticFiles();
 app.MapGet("/api/status", (Player player, LootGenerator generator) => {
     player.UpdatePassiveGold(); player.ProcessAutoOpen(generator);
     var offline = player.ConsumeOfflineEarnings();
-    var (achGps, achSell) = (0, 0.0); // simplified; real values come from player props
     return Results.Ok(new {
         player.Gold, InventoryCount = player.Inventory.Sum(i => i.Count),
         GoldPerSecond = player.GoldPerSecond, SellMultiplier = player.SellMultiplier,
@@ -36,7 +35,6 @@ app.MapPost("/api/sell/{index}", (int index, Player player) => {
 });
 app.MapPost("/api/sellall", (Player player) => { if (player.Inventory.Count == 0) return Results.BadRequest(new { error = "Inventory empty." }); int earned = player.SellAll(); return Results.Ok(new { message = $"Sold non-serial items for {earned}g!", totalEarned = earned }); });
 
-// NEW: Sell all of a specific rarity
 app.MapPost("/api/sellall/rarity", (string rarity, Player player) => {
     if (Enum.TryParse<Rarity>(rarity, true, out var r)) {
         int earned = player.SellAllOfRarity(r);
@@ -54,12 +52,17 @@ app.MapPost("/api/upgrade/merchant", (Player player) => player.BuyMerchantSkill(
 app.MapPost("/api/upgrade/autoopen", (Player player) => player.BuyAutoOpen() ? Results.Ok(new { message = "Auto-Opener upgraded!", level = player.AutoOpenLevel }) : Results.BadRequest(new { error = "Not enough gold." }));
 app.MapPost("/api/upgrade/serial", (Player player) => player.BuySerialHunter() ? Results.Ok(new { message = "Serial Hunter upgraded!", level = player.SerialHunterLevel }) : Results.BadRequest(new { error = "Not enough gold." }));
 
-// NEW: Rebirth endpoint
 app.MapPost("/api/rebirth", (Player player) => {
     var (canRebirth, shardsToGain) = player.GetRebirthInfo();
     if (!canRebirth) return Results.BadRequest(new { error = "Not enough lifetime gold to rebirth." });
     player.Rebirth();
     return Results.Ok(new { message = $"Reborn! Gained {shardsToGain} Soul Shard(s). Total: {player.SoulShards}", shardsGained = shardsToGain, newTotal = player.SoulShards });
+});
+
+// NEW: Recovery Endpoint
+app.MapPost("/api/recover-serials", (Player player, LootGenerator generator) => {
+    player.RecoverSerials(generator);
+    return Results.Ok(new { message = "All missing Serial items have been restored to your inventory!" });
 });
 
 app.MapPost("/api/autosell", (List<string> rarities, Player player) => { player.SetAutoSellRarities(rarities); return Results.Ok(new { rarities }); });
