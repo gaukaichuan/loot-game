@@ -70,16 +70,16 @@ app.MapPost("/api/sellall", (Player player) =>
 app.MapPost("/api/equip/{index}", (int index, Player player) =>
 {
     var item = player.EquipItem(index);
-    return item != null 
-        ? Results.Ok(new { message = $"Equipped {item.Name}!", slot = item.Slot }) 
+    return item != null
+        ? Results.Ok(new { message = $"Equipped {item.Name}!", slot = item.Slot })
         : Results.BadRequest(new { error = "Cannot equip." });
 });
 
 app.MapPost("/api/unequip/{slot}", (string slot, Player player) =>
 {
     var item = player.UnequipItem(slot);
-    return item != null 
-        ? Results.Ok(new { message = $"Unequipped {item.Name}!" }) 
+    return item != null
+        ? Results.Ok(new { message = $"Unequipped {item.Name}!" })
         : Results.BadRequest(new { error = "Nothing equipped." });
 });
 
