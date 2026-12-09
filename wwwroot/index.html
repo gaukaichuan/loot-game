@@ -186,6 +186,23 @@ function floatText(text, x, y){ const s = document.createElement('div'); s.class
 function showOfflineModal(earned, secs){ const modal = document.createElement('div'); modal.className = 'offline-modal'; modal.innerHTML = `<div class="offline-box"><h2>🌙 Welcome Back!</h2><p>You were away for <b>${fmtTime(secs)}</b></p><div class="amount">+${fmt(earned)}g</div><p style="color:#9a93c9; font-size:.9rem">earned while offline</p><button onclick="this.closest('.offline-modal').remove()">Collect</button></div>`; document.body.appendChild(modal); }
 function getRarityColor(r) { return {Common:'#9aa0a6', Uncommon:'#51cf66', Rare:'#4dabf7', Epic:'#cc5de8', Legendary:'#ffd43b', Mythic:'#ff6b6b'}[r] || '#fff'; }
 
+// NEW: Function to calculate and display rarity perks
+function getRarityPerks(rarity) {
+    const perks = {
+        'Common': { gps: 2, sell: 0 },
+        'Uncommon': { gps: 10, sell: 0 },
+        'Rare': { gps: 50, sell: 2 },
+        'Epic': { gps: 250, sell: 5 },
+        'Legendary': { gps: 1000, sell: 15 },
+        'Mythic': { gps: 5000, sell: 50 }
+    };
+    const p = perks[rarity] || { gps: 0, sell: 0 };
+    let text = [];
+    if (p.gps > 0) text.push(`⚡+${fmt(p.gps)} GPS`);
+    if (p.sell > 0) text.push(`📈+${p.sell}% Sell`);
+    return text.join(', ');
+}
+
 document.querySelectorAll('.tab').forEach(t => { t.onclick = () => { document.querySelectorAll('.tab').forEach(x => x.classList.remove('active')); document.querySelectorAll('.tab-content').forEach(x => x.classList.remove('active')); t.classList.add('active'); currentTab = t.dataset.tab; document.getElementById('tab-'+currentTab).classList.add('active'); refreshTab(); }; });
 
 async function refreshTab(){ 
@@ -217,7 +234,8 @@ async function tick(){
     const item = eq[slotKey];
     const el = document.getElementById(elementId);
     if (item) {
-      el.innerHTML = `<div style="display:flex; flex-direction:column; align-items:center; gap:4px; width:100%;"><span style="font-size:1.5rem;">${iconFor(item)}</span><span style="color:${getRarityColor(item.rarity)}; font-weight:bold; font-size:0.85rem; text-align:center;">${item.name}</span><span style="font-size:0.7rem; color:#ffd43b;">${item.passiveDescription}</span><button class="unequip-btn" onclick="unequipItem('${slotKey}')">Unequip</button></div>`;
+      const perkText = item.isSerial ? item.passiveDescription : getRarityPerks(item.rarity);
+      el.innerHTML = `<div style="display:flex; flex-direction:column; align-items:center; gap:4px; width:100%;"><span style="font-size:1.5rem;">${iconFor(item)}</span><span style="color:${getRarityColor(item.rarity)}; font-weight:bold; font-size:0.85rem; text-align:center;">${item.name}</span><span style="font-size:0.7rem; color:#ffd43b;">${perkText}</span><button class="unequip-btn" onclick="unequipItem('${slotKey}')">Unequip</button></div>`;
     } else { el.innerHTML = `<span style="color:#555; font-size:0.8rem;">Empty</span>`; }
   }
   renderEquipSlot('equip-weapon', 'weapon');
@@ -261,9 +279,14 @@ async function fetchInventory(){
   items.forEach((it,i)=>{
     const div = document.createElement('div');
     div.className = 'item ' + it.rarity + (it.isSerial ? ' Serial' : '');
+    
+    const perkText = it.isSerial ? it.passiveDescription : getRarityPerks(it.rarity);
+    const perkHtml = (it.slot !== 'None') ? `<span class="passive-tag">[${perkText}]</span>` : '';
+    
     const equipBtn = it.slot !== 'None' ? `<button class="equip-one" onclick="equipItem(${i}, event)">Equip</button>` : '';
-    const serialHtml = it.isSerial ? `<span class="serial-tag">#${it.serialNumber}</span><span class="passive-tag">(${it.passiveDescription})</span>` : '';
-    div.innerHTML = `<span class="name"><span class="icon">${iconFor(it)}</span><b>[${it.rarity}]</b> ${it.name} ${serialHtml}</span><span>${equipBtn}<button class="sell-one" onclick="sellItem(${i}, event)">Sell ${fmt(it.value)}g</button></span>`;
+    const serialHtml = it.isSerial ? `<span class="serial-tag">#${it.serialNumber}</span>` : '';
+    
+    div.innerHTML = `<span class="name"><span class="icon">${iconFor(it)}</span><b>[${it.rarity}]</b> ${it.name} ${serialHtml} ${perkHtml}</span><span>${equipBtn}<button class="sell-one" onclick="sellItem(${i}, event)">Sell ${fmt(it.value)}g</button></span>`;
     list.appendChild(div);
   });
 }
@@ -296,7 +319,7 @@ async function buyUpgrade(type){ const d = await (await fetch(`/api/upgrade/${ty
 
 tick(); 
 setInterval(tick, 1000); 
-setInterval(refreshTab, 5000); // Auto-refreshes inventory/market/collection every 5 seconds
+setInterval(refreshTab, 5000);
 </script>
 </body>
 </html>
