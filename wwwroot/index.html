@@ -75,6 +75,8 @@
   .equip-slot { background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1); border-radius:12px; padding:12px; text-align:center; min-height:80px; }
   .equip-slot .slot-name { font-size:.8rem; color:#9a93c9; margin-bottom:5px; }
   .equip-slot .item-name { font-size:.9rem; color:#fff; font-weight:600; }
+  .equip-slot .bonus { font-size:.7rem; color:#40c057; margin-top:4px; }
+  select { background: #1a1a2e; color: #fff; border: 1px solid #495057; padding: 5px; border-radius: 5px; }
 </style>
 </head>
 <body>
@@ -88,10 +90,10 @@
     <div class="pill">📈 <b id="mult">1.0</b>x</div>
   </div>
   <div class="equipped">
-    <div class="equip-slot"><div class="slot-name">⚔️ Weapon</div><div class="item-name" id="equip-weapon">Empty</div></div>
-    <div class="equip-slot"><div class="slot-name">🛡️ Armor</div><div class="item-name" id="equip-armor">Empty</div></div>
-    <div class="equip-slot"><div class="slot-name">💍 Accessory</div><div class="item-name" id="equip-accessory">Empty</div></div>
-    <div class="equip-slot"><div class="slot-name">🔮 Artifact</div><div class="item-name" id="equip-artifact">Empty</div></div>
+    <div class="equip-slot"><div class="slot-name">⚔️ Weapon</div><div class="item-name" id="equip-weapon">Empty</div><div class="bonus">+0.5x Sell</div></div>
+    <div class="equip-slot"><div class="slot-name">🛡️ Armor</div><div class="item-name" id="equip-armor">Empty</div><div class="bonus">+5 GPS</div></div>
+    <div class="equip-slot"><div class="slot-name">💍 Accessory</div><div class="item-name" id="equip-accessory">Empty</div><div class="bonus">-1s Cooldown</div></div>
+    <div class="equip-slot"><div class="slot-name">🔮 Artifact</div><div class="item-name" id="equip-artifact">Empty</div><div class="bonus">+10% GPS</div></div>
   </div>
   <div class="grid">
     <div class="card">
@@ -108,9 +110,21 @@
     </div>
     <div class="card" style="grid-column: span 2;">
       <h3>👺 Chest Goblin (Auto-Open)</h3>
-      <div class="row"><span>Current</span><span id="cur-auto-open">Manual</span></div>
+      <div class="row"><span>Current Speed</span><span id="cur-auto-open">Manual</span></div>
       <div class="row"><span>Next level</span><span id="next-auto-open">Every 5s</span></div>
       <button class="btn-buy" id="btn-auto-open" onclick="buyUpgrade('autoopen')">Hire · <span id="cost-auto-open">500</span></button>
+      
+      <!-- NEW: Auto-Open Settings -->
+      <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.1);">
+        <div class="row" style="align-items: center;">
+          <span>Enable Auto-Open</span>
+          <input type="checkbox" id="auto-open-toggle" onchange="toggleAutoOpen(this.checked)" style="width: 20px; height: 20px;">
+        </div>
+        <div class="row" style="align-items: center; margin-top: 10px;">
+          <span>Target Location</span>
+          <select id="auto-open-location" onchange="setAutoOpenLocation(this.value)"></select>
+        </div>
+      </div>
     </div>
   </div>
   <div class="actions">
@@ -139,28 +153,45 @@ let playerAutoOpenLevel = 0;
 let currentTab = 'inventory';
 const ICON_MAP = { "Rusty Dagger":"🗡️","Wooden Shield":"🛡️","Torn Cloak":"🧥","Stale Bread":"🍞","Copper Coin":"🪙", "Iron Sword":"⚔️","Leather Armor":"🥋","Silver Ring":"💍","Health Potion":"🧪","Wolf Pelt":"🐺", "Steel Longsword":"⚔️","Mithril Helm":"🪖","Ruby Amulet":"💎","Elven Bow":"🏹","Magic Scroll":"📜", "Enchanted Staff":"🪄","Dragon Scale Mail":"🐉","Phoenix Feather":"🪶","Void Crystal":"🔮","Soul Gem":"💠", "Excalibur":"⚔️","Crown of Kings":"👑","Aegis of Light":"🛡️","Thunder God's Hammer":"🔨","Immortal's Heart":"❤️", "Echo of the Ancients":"📜","Tear of the Cosmos":"🌌","Fragment of the Void":"🕳️","Chronos Shard":"⏳","Godslayer Blade":"🗡️" };
 const RARITY_FALLBACK = { Common:"⚪", Uncommon:"🟢", Rare:"🔵", Epic:"🟣", Legendary:"🟡", Mythic:"🔴" };
+const LOCATIONS = { "Village": "🏘️ Village", "Forest": "🌲 Dark Forest", "Mine": "⛏️ Crystal Mine", "Castle": "🏰 Royal Castle", "DragonLair": "🐉 Dragon's Lair" };
+
 function iconFor(item){ return ICON_MAP[item.name] || RARITY_FALLBACK[item.rarity] || "📦"; }
 function fmt(n){ if (n >= 1e9) return (n/1e9).toFixed(2)+'B'; if (n >= 1e6) return (n/1e6).toFixed(2)+'M'; if (n >= 1e3) return (n/1e3).toFixed(2)+'K'; return Math.floor(n).toString(); }
 function fmtTime(sec){ const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60), s = Math.floor(sec%60); if (h > 0) return `${h}h ${m}m`; if (m > 0) return `${m}m ${s}s`; return `${s}s`; }
 function toast(text, ok=true, achieve=false){ const t = document.getElementById('toast'); t.style.color = ok ? (achieve ? '#cc5de8' : '#ffd43b') : '#ff6b6b'; t.className = achieve ? 'toast-achieve' : ''; t.textContent = text; clearTimeout(t._h); t._h = setTimeout(()=>{t.textContent=''; t.className='';}, 4000); }
 function floatText(text, x, y){ const s = document.createElement('div'); s.className='float'; s.textContent=text; s.style.color='#ffd43b'; s.style.left=x+'px'; s.style.top=y+'px'; document.body.appendChild(s); setTimeout(()=>s.remove(),1100); }
 function showOfflineModal(earned, secs){ const modal = document.createElement('div'); modal.className = 'offline-modal'; modal.innerHTML = `<div class="offline-box"><h2>🌙 Welcome Back!</h2><p>You were away for <b>${fmtTime(secs)}</b></p><div class="amount">+${fmt(earned)}g</div><p style="color:#9a93c9; font-size:.9rem">earned while offline</p><button onclick="this.closest('.offline-modal').remove()">Collect</button></div>`; document.body.appendChild(modal); }
+
 document.querySelectorAll('.tab').forEach(t => { t.onclick = () => { document.querySelectorAll('.tab').forEach(x => x.classList.remove('active')); document.querySelectorAll('.tab-content').forEach(x => x.classList.remove('active')); t.classList.add('active'); currentTab = t.dataset.tab; document.getElementById('tab-'+currentTab).classList.add('active'); refreshTab(); }; });
 async function refreshTab(){ if (currentTab === 'inventory') await fetchInventory(); else if (currentTab === 'collection') await fetchCollection(); else if (currentTab === 'achievements') await fetchAchievements(); else if (currentTab === 'stats') await fetchStats(); }
+
 async function tick(){
   const d = await (await fetch('/api/status')).json();
-  playerGold = d.gold;
-  playerAutoOpenLevel = d.autoOpenLevel;
+  playerGold = d.gold; playerAutoOpenLevel = d.autoOpenLevel;
   document.getElementById('gold').textContent = fmt(d.gold);
   document.getElementById('gps').textContent = fmt(d.goldPerSecond);
   document.getElementById('mult').textContent = d.sellMultiplier.toFixed(1);
   document.getElementById('cur-gps').textContent = fmt(d.goldPerSecond)+'/s';
   document.getElementById('cur-mult').textContent = d.sellMultiplier.toFixed(1)+'x';
   document.getElementById('autosell').checked = d.autoSellCommon;
+  
+  // Update Equipment UI
   document.getElementById('equip-weapon').textContent = d.equippedItems.weapon?.name || 'Empty';
   document.getElementById('equip-armor').textContent = d.equippedItems.armor?.name || 'Empty';
   document.getElementById('equip-accessory').textContent = d.equippedItems.accessory?.name || 'Empty';
   document.getElementById('equip-artifact').textContent = d.equippedItems.artifact?.name || 'Empty';
+
+  // NEW: Update Auto-Open Settings UI
+  document.getElementById('auto-open-toggle').checked = d.isAutoOpenEnabled;
+  const locSelect = document.getElementById('auto-open-location');
+  locSelect.innerHTML = '';
+  d.unlockedLocations.forEach(loc => {
+    const opt = document.createElement('option');
+    opt.value = loc; opt.textContent = LOCATIONS[loc] || loc;
+    if (loc === d.autoOpenLocation) opt.selected = true;
+    locSelect.appendChild(opt);
+  });
+
   fetchUpgrades();
   if (d.offlineEarned > 0) showOfflineModal(d.offlineEarned, d.offlineSeconds);
   const eventData = await (await fetch('/api/event')).json();
@@ -171,6 +202,7 @@ async function tick(){
     banner.innerHTML = `${msg} (${Math.ceil(eventData.timeLeft)}s)`;
   } else { banner.style.display = 'none'; }
 }
+
 async function fetchUpgrades(){
   const d = await (await fetch('/api/upgrades')).json();
   document.getElementById('cost-auto').textContent = fmt(d.autoCollector.cost);
@@ -181,9 +213,10 @@ async function fetchUpgrades(){
   document.getElementById('btn-merchant').disabled = playerGold < d.merchantSkill.cost;
   document.getElementById('cost-auto-open').textContent = fmt(d.autoOpen.cost);
   document.getElementById('next-auto-open').textContent = `Every ${d.autoOpen.nextInterval}s`;
-  document.getElementById('cur-auto-open').textContent = playerAutoOpenLevel > 0 ? `Every ${5 - (playerAutoOpenLevel - 1)}s` : 'Manual';
+  document.getElementById('cur-auto-open').textContent = playerAutoOpenLevel > 0 ? `Every ${Math.max(1, 5 - (playerAutoOpenLevel - 1))}s` : 'Manual';
   document.getElementById('btn-auto-open').disabled = playerGold < d.autoOpen.cost;
 }
+
 async function fetchInventory(){
   const items = await (await fetch('/api/inventory')).json();
   const list = document.getElementById('invList');
@@ -191,22 +224,29 @@ async function fetchInventory(){
   items.forEach((it,i)=>{
     const div = document.createElement('div');
     div.className = 'item ' + it.rarity;
-    div.innerHTML = `<span class="name"><span class="icon">${iconFor(it)}</span><b>[${it.rarity}]</b> ${it.name}</span><span><button class="equip-one" onclick="equipItem(${i}, event)">Equip</button><button class="sell-one" onclick="sellItem(${i}, event)">Sell ${fmt(it.value)}g</button></span>`;
+    // NEW: Only show Equip button if slot is not None
+    const equipBtn = it.slot !== 'None' ? `<button class="equip-one" onclick="equipItem(${i}, event)">Equip</button>` : '';
+    div.innerHTML = `<span class="name"><span class="icon">${iconFor(it)}</span><b>[${it.rarity}]</b> ${it.name} <small style="color:#777">(${it.slot})</small></span><span>${equipBtn}<button class="sell-one" onclick="sellItem(${i}, event)">Sell ${fmt(it.value)}g</button></span>`;
     list.appendChild(div);
   });
 }
+
 async function fetchCollection(){ const items = await (await fetch('/api/collection')).json(); const list = document.getElementById('collList'); list.innerHTML = items.length ? '' : '<p style="color:#777; padding:20px; text-align:center">No items discovered yet.</p>'; items.forEach(it => { const div = document.createElement('div'); div.className = 'coll-item ' + it.rarity; div.innerHTML = `<span><b>[${it.rarity}]</b> ${it.name}</span><span style="color:#9a93c9">×${it.count}</span>`; list.appendChild(div); }); }
 async function fetchAchievements(){ const items = await (await fetch('/api/achievements')).json(); const list = document.getElementById('achieveList'); list.innerHTML = ''; items.forEach(a => { const div = document.createElement('div'); div.className = 'achieve' + (a.unlocked ? '' : ' locked'); div.innerHTML = `<span class="icon">${a.icon}</span><div class="info"><b>${a.name}</b><small>${a.description}</small></div>${a.unlocked ? '<span class="check">✓</span>' : '<span style="color:#555">🔒</span>'}`; list.appendChild(div); }); }
 async function fetchStats(){ const s = await (await fetch('/api/stats')).json(); document.getElementById('statsList').innerHTML = `<div class="stat-row"><span>Chests opened</span><span>${fmt(s.chestsOpened)}</span></div><div class="stat-row"><span>Total gold earned</span><span>${fmt(s.totalGoldEarned)}g</span></div><div class="stat-row"><span>Items sold</span><span>${fmt(s.totalItemsSold)}</span></div><div class="stat-row"><span>Unique items discovered</span><span>${s.uniqueItemsDiscovered}</span></div><div class="stat-row"><span>Time played</span><span>${fmtTime(s.timePlayedSeconds)}</span></div>`; }
-async function openChest(){ const btn = document.getElementById('chestBtn'); btn.classList.remove('shake'); void btn.offsetWidth; btn.classList.add('shake'); const res = await fetch('/api/open',{method:'POST'}); const d = await res.json(); if(d.error){ toast(d.error,false); return; } const it = d.item; toast(`✨ ${iconFor(it)} [${it.rarity}] ${it.name}!`); if (d.newAchievements && d.newAchievements.length > 0) { setTimeout(() => { d.newAchievements.forEach(id => { const ach = window._achieveMap?.[id]; toast(`🏆 Achievement: ${ach?.name || id}!`, true, true); }); }, 1500); } refreshTab(); }
+
+async function openChest(){ const btn = document.getElementById('chestBtn'); btn.classList.remove('shake'); void btn.offsetWidth; btn.classList.add('shake'); const res = await fetch('/api/open',{method:'POST'}); const d = await res.json(); if(d.error){ toast(d.error,false); return; } const it = d.item; toast(`✨ ${iconFor(it)} [${it.rarity}] ${it.name}!`); refreshTab(); }
 async function equipItem(i, ev){ const d = await (await fetch(`/api/equip/${i}`,{method:'POST'})).json(); if(d.error){ toast(d.error,false); return; } toast(d.message); tick(); }
 async function sellItem(i, ev){ const d = await (await fetch(`/api/sell/${i}`,{method:'POST'})).json(); if(d.error){ toast(d.error,false); return; } floatText('+'+fmt(d.value)+'g', ev.clientX, ev.clientY); toast(d.message); tick(); }
 async function sellAll(){ const d = await (await fetch('/api/sellall',{method:'POST'})).json(); if(d.error){ toast(d.error,false); return; } toast(d.message); tick(); }
 async function toggleAutoSell(enabled){ await fetch(`/api/autosell?enabled=${enabled}`,{method:'POST'}); }
+
+// NEW: Auto-Open Settings Functions
+async function toggleAutoOpen(enabled){ await fetch(`/api/autoopen/toggle?enabled=${enabled}`,{method:'POST'}); }
+async function setAutoOpenLocation(locationId){ await fetch(`/api/autoopen/location?locationId=${locationId}`,{method:'POST'}); }
+
 async function buyUpgrade(type){ const d = await (await fetch(`/api/upgrade/${type}`,{method:'POST'})).json(); if(d.error){ toast(d.error,false); return; } toast(d.message); tick(); }
-fetch('/api/achievements').then(r=>r.json()).then(list => { window._achieveMap = {}; list.forEach(a => window._achieveMap[a.id] = a); });
-tick();
-setInterval(tick, 1000);
+tick(); setInterval(tick, 1000);
 </script>
 </body>
 </html>
