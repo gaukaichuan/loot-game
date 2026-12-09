@@ -278,28 +278,31 @@ namespace LootGame.Services
             Save();
         }
 
-        // --- NEW: Remove Serials from Inventory Only ---
-        public void ClearSerialsFromInventory() {
-            _state.Inventory.RemoveAll(i => i.IsSerial);
-            
-            // Safely remove only Serial items from equipped slots
-            var serialSlots = _state.EquippedItems.Where(kvp => kvp.Value.IsSerial).Select(kvp => kvp.Key).ToList();
-            foreach(var slot in serialSlots) {
-                _state.EquippedItems.Remove(slot);
+        // --- SMART REMOVE: Checks and removes from both Inventory and Equipment ---
+        public int ClearSerialsFromInventory() {
+            int invCount = _state.Inventory.Count(i => i.IsSerial);
+            int equipCount = _state.EquippedItems.Count(kvp => kvp.Value.IsSerial);
+            int totalFound = invCount + equipCount;
+
+            if (totalFound > 0) {
+                _state.Inventory.RemoveAll(i => i.IsSerial);
+                
+                var serialSlots = _state.EquippedItems.Where(kvp => kvp.Value.IsSerial).Select(kvp => kvp.Key).ToList();
+                foreach(var slot in serialSlots) {
+                    _state.EquippedItems.Remove(slot);
+                }
+                Save();
             }
-            Save();
+
+            return totalFound;
         }
 
-        // --- NEW: Purge All Serials Completely ---
         public void PurgeAllSerials() {
             _state.Inventory.RemoveAll(i => i.IsSerial);
-            
-            // Safely remove only Serial items from equipped slots
             var serialSlots = _state.EquippedItems.Where(kvp => kvp.Value.IsSerial).Select(kvp => kvp.Key).ToList();
             foreach(var slot in serialSlots) {
                 _state.EquippedItems.Remove(slot);
             }
-            
             _state.ObtainedSerialNumbers.Clear();
             Save();
         }
