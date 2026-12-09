@@ -162,20 +162,14 @@ let playerGold = 0;
 let playerAutoOpenLevel = 0;
 let playerSerialLevel = 0;
 let currentTab = 'inventory';
+
 const ICON_MAP = {
-  // Common
   "Rusty Dagger":"🗡️","Wooden Shield":"🪵","Torn Cloak":"🧥","Stale Bread":"🍞","Copper Coin":"🪙",
-  // Uncommon
   "Iron Sword":"⚔️","Leather Armor":"🦺","Silver Ring":"💍","Health Potion":"🧪","Wolf Pelt":"🐺",
-  // Rare
   "Steel Longsword":"🤺","Mithril Helm":"⛑️","Ruby Amulet":"📿","Elven Bow":"🏹","Magic Scroll":"📜",
-  // Epic
   "Enchanted Staff":"🪄","Dragon Scale Mail":"🐲","Phoenix Feather":"🪶","Void Crystal":"🔮","Soul Gem":"💠",
-  // Legendary
   "Excalibur":"👑⚔️","Crown of Kings":"🤴","Aegis of Light":"✨","Thunder God's Hammer":"⚡🔨","Immortal's Heart":"💖",
-  // Mythic
   "Echo of the Ancients":"👻","Tear of the Cosmos":"🌠","Fragment of the Void":"🌑","Chronos Shard":"⌛","Godslayer Blade":"☠️🗡️",
-  // Serial Items
   "Rusty Iron Sword":"🪝","Wooden Guardian Shield":"🛡️","Silver Fang Dagger":"🦷","Emerald Ring":"💚","Frostbite Staff":"❄️🪄",
   "Dragon Scale Armor":"🐉🛡️","Void Crystal Blade":"🌌🗡️","King's Excalibur":"👑⚔️","Crown of Eternity":"♾️👑",
   "Infernal Demonblade":"😈🗡️","Celestial Orb":"🌟🔮","Golden Treasure Compass":"🧭✨","Chronos Pocket Watch":"🕰️",
@@ -183,6 +177,7 @@ const ICON_MAP = {
   "Dragon Emperor's Crown":"🐲👑","Infinity Heart":"♾️❤️‍🔥"
 };
 const RARITY_FALLBACK = { Common:"⚪", Uncommon:"🟢", Rare:"🔵", Epic:"🟣", Legendary:"🟡", Mythic:"🔴" };
+
 function iconFor(item){ return ICON_MAP[item.name] || RARITY_FALLBACK[item.rarity] || "📦"; }
 function fmt(n){ if (n >= 1e9) return (n/1e9).toFixed(2)+'B'; if (n >= 1e6) return (n/1e6).toFixed(2)+'M'; if (n >= 1e3) return (n/1e3).toFixed(2)+'K'; return Math.floor(n).toString(); }
 function fmtTime(sec){ const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60), s = Math.floor(sec%60); if (h > 0) return `${h}h ${m}m`; if (m > 0) return `${m}m ${s}s`; return `${s}s`; }
@@ -192,7 +187,14 @@ function showOfflineModal(earned, secs){ const modal = document.createElement('d
 function getRarityColor(r) { return {Common:'#9aa0a6', Uncommon:'#51cf66', Rare:'#4dabf7', Epic:'#cc5de8', Legendary:'#ffd43b', Mythic:'#ff6b6b'}[r] || '#fff'; }
 
 document.querySelectorAll('.tab').forEach(t => { t.onclick = () => { document.querySelectorAll('.tab').forEach(x => x.classList.remove('active')); document.querySelectorAll('.tab-content').forEach(x => x.classList.remove('active')); t.classList.add('active'); currentTab = t.dataset.tab; document.getElementById('tab-'+currentTab).classList.add('active'); refreshTab(); }; });
-async function refreshTab(){ if (currentTab === 'inventory') await fetchInventory(); else if (currentTab === 'market') await fetchMarket(); else if (currentTab === 'collection') await fetchCollection(); else if (currentTab === 'achievements') await fetchAchievements(); else if (currentTab === 'stats') await fetchStats(); }
+
+async function refreshTab(){ 
+  if (currentTab === 'inventory') await fetchInventory(); 
+  else if (currentTab === 'market') await fetchMarket(); 
+  else if (currentTab === 'collection') await fetchCollection(); 
+  else if (currentTab === 'achievements') await fetchAchievements(); 
+  else if (currentTab === 'stats') await fetchStats(); 
+}
 
 async function tick(){
   const d = await (await fetch('/api/status')).json();
@@ -203,11 +205,14 @@ async function tick(){
   document.getElementById('cur-gps').textContent = fmt(d.goldPerSecond)+'/s';
   document.getElementById('cur-mult').textContent = d.sellMultiplier.toFixed(2)+'x';
   document.getElementById('autosell').checked = d.autoSellCommon;
+  
   const toggle = document.getElementById('auto-open-toggle');
   toggle.checked = d.isAutoOpenEnabled;
-  toggle.disabled = (d.autoOpenLevel === 0);
+  toggle.disabled = (d.autoOpenLevel === 0); 
+
   const eq = {};
   for (const [key, value] of Object.entries(d.equippedItems || {})) { eq[key.toLowerCase()] = value; }
+  
   function renderEquipSlot(elementId, slotKey) {
     const item = eq[slotKey];
     const el = document.getElementById(elementId);
@@ -219,6 +224,7 @@ async function tick(){
   renderEquipSlot('equip-armor', 'armor');
   renderEquipSlot('equip-accessory', 'accessory');
   renderEquipSlot('equip-artifact', 'artifact');
+
   fetchUpgrades();
   if (d.offlineEarned > 0) showOfflineModal(d.offlineEarned, d.offlineSeconds);
   const eventData = await (await fetch('/api/event')).json();
@@ -287,7 +293,10 @@ async function unequipItem(slot){ const d = await (await fetch(`/api/unequip/${s
 async function toggleAutoSell(enabled){ await fetch(`/api/autosell?enabled=${enabled}`,{method:'POST'}); }
 async function toggleAutoOpen(enabled){ await fetch(`/api/autoopen/toggle?enabled=${enabled}`,{method:'POST'}); }
 async function buyUpgrade(type){ const d = await (await fetch(`/api/upgrade/${type}`,{method:'POST'})).json(); if(d.error){ toast(d.error,false); return; } toast(d.message); tick(); }
-tick(); setInterval(tick, 1000);
+
+tick(); 
+setInterval(tick, 1000); 
+setInterval(refreshTab, 5000); // Auto-refreshes inventory/market/collection every 5 seconds
 </script>
 </body>
 </html>
