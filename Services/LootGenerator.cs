@@ -7,7 +7,6 @@ namespace LootGame.Services
 {
     public class LootGenerator
     {
-        // Base values and emojis remain the same
         private readonly Dictionary<Rarity, int> _values = new Dictionary<Rarity, int>
         {
             { Rarity.Common, 10 }, { Rarity.Uncommon, 50 }, { Rarity.Rare, 250 },
@@ -56,10 +55,9 @@ namespace LootGame.Services
 
         private readonly Random _random = new Random();
 
-        // --- NEW: Dynamic Rarity Logic ---
-        private Dictionary<Rarity, double> GetDynamicWeights(int luckLevel)
+        // --- UPDATED: Made public so Program.cs can access it ---
+        public Dictionary<Rarity, double> GetDynamicWeights(int luckLevel)
         {
-            // Base weights
             double common = 50;
             double uncommon = 25;
             double rare = 15;
@@ -67,8 +65,6 @@ namespace LootGame.Services
             double legendary = 2.5;
             double mythic = 0.5;
 
-            // Shift weights based on Serial Hunter Level (Luck)
-            // Lower rarities decrease, higher rarities increase
             common = Math.Max(5, common - (luckLevel * 1.5));
             uncommon = Math.Max(5, uncommon - (luckLevel * 0.5));
             rare = rare + (luckLevel * 1.0);
@@ -87,9 +83,25 @@ namespace LootGame.Services
             };
         }
 
+        // --- NEW: Calculates exact percentages for the frontend ---
+        public Dictionary<string, double> GetDropRates(int luckLevel, LocationId location)
+        {
+            var weights = GetDynamicWeights(luckLevel);
+            var locDef = Locations.All.First(l => l.Id == location);
+            int minIndex = (int)locDef.MinRarity;
+            
+            var filtered = weights.Where(kvp => (int)kvp.Key >= minIndex)
+                                  .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
+            double total = filtered.Values.Sum();
+            
+            return filtered.ToDictionary(
+                kvp => kvp.Key.ToString(), 
+                kvp => (kvp.Value / total) * 100
+            );
+        }
+
         public Item GenerateLoot(LocationId location, int serialHunterLevel, List<string> obtainedSerials)
         {
-            // 1. Check for Serial Drop (Uses serialHunterLevel for chance)
             double baseChance = 0.00000001;
             double skillBonus = serialHunterLevel * 0.0005;
             
@@ -109,14 +121,10 @@ namespace LootGame.Services
                 };
             }
 
-            // 2. Normal Drop Logic (Uses Dynamic Weights based on serialHunterLevel)
             var locDef = Locations.All.First(l => l.Id == location);
             int minIndex = (int)locDef.MinRarity;
             
-            // Get the adjusted weights for this player's luck level
             var dynamicWeights = GetDynamicWeights(serialHunterLevel);
-
-            // Filter weights based on location minimum rarity
             var filteredWeights = dynamicWeights
                 .Where(kvp => (int)kvp.Key >= minIndex)
                 .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
