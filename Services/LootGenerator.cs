@@ -61,13 +61,18 @@ namespace LootGame.Services
 
         private readonly Random _random = new Random();
 
-        public Item GenerateLoot(LocationId location, int serialHunterLevel)
+        // UPDATED: Now accepts obtainedSerials to ensure uniqueness
+        public Item GenerateLoot(LocationId location, int serialHunterLevel, List<string> obtainedSerials)
         {
             double baseChance = 0.00000001;
             double skillBonus = serialHunterLevel * 0.0005;
-            if (_random.NextDouble() < (baseChance + skillBonus))
+            
+            // Filter out serial items the player already owns
+            var availableSerials = SerialItems.Where(s => !obtainedSerials.Contains(s.SerialNumber)).ToList();
+
+            if (availableSerials.Any() && _random.NextDouble() < (baseChance + skillBonus))
             {
-                Item serialItem = SerialItems[_random.Next(SerialItems.Count)];
+                Item serialItem = availableSerials[_random.Next(availableSerials.Count)];
                 return new Item
                 {
                     Name = serialItem.Name, Rarity = serialItem.Rarity, Value = serialItem.Value,
