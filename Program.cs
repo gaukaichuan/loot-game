@@ -13,6 +13,7 @@ app.UseDefaultFiles(); app.UseStaticFiles();
 app.MapGet("/api/status", (Player player, LootGenerator generator) => {
     player.UpdatePassiveGold(); player.ProcessAutoOpen(generator);
     var offline = player.ConsumeOfflineEarnings();
+    var (canClaim, rewardGold, rewardShards) = player.GetSerialCompletionInfo();
     return Results.Ok(new {
         player.Gold, InventoryCount = player.Inventory.Sum(i => i.Count),
         GoldPerSecond = player.GoldPerSecond, SellMultiplier = player.SellMultiplier,
@@ -23,6 +24,9 @@ app.MapGet("/api/status", (Player player, LootGenerator generator) => {
         player.SoulShards, player.Rebirths,
         player.PrestigeMultiplier, player.PendingSoulShards,
         player.RebirthThreshold,
+        player.SerialsFound, player.TotalSerials,
+        player.SerialCompletionRewardClaimed,
+        SerialCompletionReward = canClaim ? new { gold = rewardGold, shards = rewardShards } : null,
         OfflineEarned = offline.earned, OfflineSeconds = offline.seconds
     });
 });
@@ -64,14 +68,10 @@ app.MapPost("/api/recover-serials", (Player player, LootGenerator generator) => 
     return Results.Ok(new { message = "All missing Serial items have been restored to your inventory!" });
 });
 
-// UPDATED: Smart Clear Endpoint
 app.MapPost("/api/clear-serials", (Player player) => {
     int count = player.ClearSerialsFromInventory();
-    if (count > 0) {
-        return Results.Ok(new { message = $"Found and removed {count} Serial item(s)!" });
-    } else {
-        return Results.Ok(new { message = "No Serial items found in inventory or equipment." });
-    }
+    if (count > 0) return Results.Ok(new { message = $"Found and removed {count} Serial item(s)!" });
+    return Results.Ok(new { message = "No Serial items found in inventory or equipment." });
 });
 
 app.MapPost("/api/purge-serials", (Player player) => {
@@ -82,6 +82,26 @@ app.MapPost("/api/purge-serials", (Player player) => {
 app.MapPost("/api/autosell", (List<string> rarities, Player player) => { player.SetAutoSellRarities(rarities); return Results.Ok(new { rarities }); });
 app.MapPost("/api/autoopen/toggle", (bool enabled, Player player) => { player.SetAutoOpenEnabled(enabled); return Results.Ok(new { enabled }); });
 app.MapPost("/api/reset-serials", (Player player) => { player.ResetSerialCollection(); return Results.Ok(new { message = "Serial collection reset!" }); });
+
+// NEW: Serial completion reward claim
+app.MapPost("/api/claim-serial-reward", (Player player) => {
+    var (canClaim, gold, shards) = player.GetSerialCompletionInfo();
+    if (!canClaim) return Results.BadRequest(new { error = "No reward available." });
+    player.ClaimSerialCompletionReward();
+    return Results.Ok(new { message = $"🎉 CONGRATULATIONS! You collected all 20 Serial items! Reward: +{gold/1000}K gold + {shards} Soul Shards!", gold, shards });
+});
+
+// NEW: Serial discovery history
+app.MapGet("/api/serial-history", (Player player) => {
+    var history = player.GetSerialHistory();
+    return Results.Ok(history);
+});
+
+// NEW: Chest opening history
+app.MapGet("/api/chest-history", (Player player) => {
+    var history = player.GetChestHistory();
+    return Results.Ok(history);
+});
 
 app.MapGet("/api/event", (Player player) => { player.CheckAndTriggerEvents(); return Results.Ok(new { activeEvent = player.ActiveEvent, endTime = player.EventEndTime, timeLeft = Math.Max(0, (player.EventEndTime - DateTime.UtcNow).TotalSeconds) }); });
 app.MapGet("/api/locations", (Player player) => { player.UpdatePassiveGold(); var unlocked = player.UnlockedLocations; var list = Locations.All.Select(loc => new { loc.Id, loc.Name, loc.Icon, loc.UnlockCost, loc.MinRarity, isUnlocked = unlocked.Contains(loc.Id), isCurrent = player.CurrentLocation == loc.Id, canUnlock = player.CanUnlock(loc.Id) }); return Results.Ok(list); });
