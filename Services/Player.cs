@@ -112,14 +112,10 @@ namespace LootGame.Services
             }
         }
 
-        // --- CRITICAL FIX: Auto-sell protection for Serial Items ---
         public void AddItem(Item item) {
-            // Track Serial Number globally
             if (item.IsSerial && !_state.ObtainedSerialNumbers.Contains(item.SerialNumber)) {
                 _state.ObtainedSerialNumbers.Add(item.SerialNumber);
             }
-
-            // Auto-sell logic: NEVER sell a Serial item, even if rarity matches
             if (_state.AutoSellRarities.Contains(item.Rarity.ToString()) && !item.IsSerial) {
                 int value = (int)(item.Value * SellMultiplier);
                 _state.Gold += value; _state.TotalGoldEarned += value; _state.TotalItemsSold++;
@@ -137,8 +133,36 @@ namespace LootGame.Services
 
         public Item? EquipItem(int index) { UpdatePassiveGold(); if (index < 0 || index >= _state.Inventory.Count) return null; var item = _state.Inventory[index]; if (item.Slot == "None") return null; if (_state.EquippedItems.ContainsKey(item.Slot)) _state.Inventory.Add(_state.EquippedItems[item.Slot]); _state.EquippedItems[item.Slot] = item; _state.Inventory.RemoveAt(index); Save(); return item; }
         public Item? UnequipItem(string slot) { UpdatePassiveGold(); if (!_state.EquippedItems.ContainsKey(slot)) return null; var item = _state.EquippedItems[slot]; _state.Inventory.Add(item); _state.EquippedItems.Remove(slot); Save(); return item; }
-        public Item? SellItem(int index) { UpdatePassiveGold(); if (index < 0 || index >= _state.Inventory.Count) return null; var item = _state.Inventory[index]; _state.Inventory.RemoveAt(index); int value = (int)(item.Value * SellMultiplier); _state.Gold += value; _state.TotalGoldEarned += value; _state.TotalItemsSold++; Save(); return item; }
-        public int SellAll() { UpdatePassiveGold(); int total = (int)(_state.Inventory.Sum(i => i.Value) * SellMultiplier); _state.TotalItemsSold += _state.Inventory.Count; _state.Inventory.Clear(); _state.Gold += total; _state.TotalGoldEarned += total; Save(); return total; }
+        
+        // FIX 1: Prevent selling Serial items individually
+        public Item? SellItem(int index) { 
+            UpdatePassiveGold(); 
+            if (index < 0 || index >= _state.Inventory.Count) return null; 
+            var item = _state.Inventory[index]; 
+            if (item.IsSerial) return null; // CANNOT SELL SERIAL ITEMS
+            _state.Inventory.RemoveAt(index); 
+            int value = (int)(item.Value * SellMultiplier); 
+            _state.Gold += value; _state.TotalGoldEarned += value; _state.TotalItemsSold++; Save(); 
+            return item; 
+        }
+
+        // FIX 2: Prevent selling Serial items in "Sell All"
+        public int SellAll() { 
+            UpdatePassiveGold(); 
+            
+            // Separate serials from normal items
+            var itemsToSell = _state.Inventory.Where(i => !i.IsSerial).ToList();
+            var serialsToKeep = _state.Inventory.Where(i => i.IsSerial).ToList();
+
+            int total = (int)(itemsToSell.Sum(i => i.Value) * SellMultiplier); 
+            _state.TotalItemsSold += itemsToSell.Count; 
+            
+            _state.Inventory.Clear(); 
+            _state.Inventory.AddRange(serialsToKeep); // Put serials back
+            
+            _state.Gold += total; _state.TotalGoldEarned += total; Save(); 
+            return total; 
+        }
 
         public (int cost, int nextGps) GetAutoCollectorInfo() => ((int)(50 * Math.Pow(1.5, _state.AutoCollectorLevel)), _state.GoldPerSecond + 1);
         public (int cost, double nextMult) GetMerchantSkillInfo() => ((int)(200 * Math.Pow(2.0, _state.MerchantSkillLevel)), Math.Round(SellMultiplier + 0.2, 1));
@@ -152,6 +176,12 @@ namespace LootGame.Services
 
         public void SetAutoSellRarities(List<string> rarities) { _state.AutoSellRarities = rarities ?? new List<string>(); Save(); }
         public void SetAutoOpenEnabled(bool enabled) { _state.IsAutoOpenEnabled = enabled; Save(); }
+
+        // FIX 3: Method to reset serial collection so sold items can drop again
+        public void ResetSerialCollection() {
+            _state.ObtainedSerialNumbers.Clear();
+            Save();
+        }
 
         public void CheckAndTriggerEvents() {
             var now = DateTime.UtcNow;
