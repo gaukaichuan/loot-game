@@ -75,11 +75,16 @@
   .offline-box h2 { color:#ffd43b; margin-bottom:10px; }
   .offline-box .amount { font-size:2rem; color:#40c057; font-weight:800; margin:10px 0; }
   .offline-box button { margin-top:15px; padding:10px 24px; background:#ffd43b; color:#1a1a2e; }
+  
+  /* ENHANCED EQUIPMENT SLOTS */
   .equipped { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; margin-bottom:18px; }
-  .equip-slot { background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1); border-radius:12px; padding:12px; text-align:center; min-height:80px; }
-  .equip-slot .slot-name { font-size:.8rem; color:#9a93c9; margin-bottom:5px; }
+  .equip-slot { background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1); border-radius:12px; padding:12px; text-align:center; min-height:110px; display:flex; flex-direction:column; }
+  .equip-slot .slot-name { font-size:.8rem; color:#9a93c9; margin-bottom:8px; font-weight:600; }
   .equip-slot .item-name { font-size:.9rem; color:#fff; font-weight:600; }
   .equip-slot .bonus { font-size:.7rem; color:#40c057; margin-top:4px; }
+  .unequip-btn { background: #e94560; color: white; border: none; padding: 4px 8px; border-radius: 6px; font-size: 0.7rem; margin-top: 6px; cursor: pointer; }
+  .unequip-btn:hover { background: #ff6b81; }
+  
   .market-list { max-height: 500px; overflow-y: auto; }
   .market-item { display: flex; justify-content: space-between; padding: 8px; border-bottom: 1px solid rgba(255,255,255,0.1); font-size: 0.9rem; }
   .market-item:last-child { border-bottom: none; }
@@ -96,12 +101,27 @@
     <div class="pill">⚡ <b id="gps">1</b>/s</div>
     <div class="pill">📈 <b id="mult">1.0</b>x</div>
   </div>
+  
+  <!-- ENHANCED EQUIPMENT UI -->
   <div class="equipped">
-    <div class="equip-slot"><div class="slot-name">⚔️ Weapon</div><div class="item-name" id="equip-weapon">Empty</div><div class="bonus">+0.5x Sell</div></div>
-    <div class="equip-slot"><div class="slot-name">🛡️ Armor</div><div class="item-name" id="equip-armor">Empty</div><div class="bonus">+5 GPS</div></div>
-    <div class="equip-slot"><div class="slot-name">💍 Accessory</div><div class="item-name" id="equip-accessory">Empty</div><div class="bonus">-1s Cooldown</div></div>
-    <div class="equip-slot"><div class="slot-name">🔮 Artifact</div><div class="item-name" id="equip-artifact">Empty</div><div class="bonus">+10% GPS</div></div>
+    <div class="equip-slot">
+      <div class="slot-name">⚔️ Weapon</div>
+      <div id="equip-weapon" style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;"><span style="color:#555;">Empty</span></div>
+    </div>
+    <div class="equip-slot">
+      <div class="slot-name">🛡️ Armor</div>
+      <div id="equip-armor" style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;"><span style="color:#555;">Empty</span></div>
+    </div>
+    <div class="equip-slot">
+      <div class="slot-name">💍 Accessory</div>
+      <div id="equip-accessory" style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;"><span style="color:#555;">Empty</span></div>
+    </div>
+    <div class="equip-slot">
+      <div class="slot-name">🔮 Artifact</div>
+      <div id="equip-artifact" style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;"><span style="color:#555;">Empty</span></div>
+    </div>
   </div>
+
   <div class="grid">
     <div class="card">
       <h3>🤖 Auto-Collector</h3>
@@ -170,8 +190,11 @@ function fmtTime(sec){ const h = Math.floor(sec/3600), m = Math.floor((sec%3600)
 function toast(text, ok=true, achieve=false){ const t = document.getElementById('toast'); t.style.color = ok ? (achieve ? '#cc5de8' : '#ffd43b') : '#ff6b6b'; t.className = achieve ? 'toast-achieve' : ''; t.textContent = text; clearTimeout(t._h); t._h = setTimeout(()=>{t.textContent=''; t.className='';}, 4000); }
 function floatText(text, x, y){ const s = document.createElement('div'); s.className='float'; s.textContent=text; s.style.color='#ffd43b'; s.style.left=x+'px'; s.style.top=y+'px'; document.body.appendChild(s); setTimeout(()=>s.remove(),1100); }
 function showOfflineModal(earned, secs){ const modal = document.createElement('div'); modal.className = 'offline-modal'; modal.innerHTML = `<div class="offline-box"><h2>🌙 Welcome Back!</h2><p>You were away for <b>${fmtTime(secs)}</b></p><div class="amount">+${fmt(earned)}g</div><p style="color:#9a93c9; font-size:.9rem">earned while offline</p><button onclick="this.closest('.offline-modal').remove()">Collect</button></div>`; document.body.appendChild(modal); }
+function getRarityColor(r) { return {Common:'#9aa0a6', Uncommon:'#51cf66', Rare:'#4dabf7', Epic:'#cc5de8', Legendary:'#ffd43b', Mythic:'#ff6b6b'}[r] || '#fff'; }
+
 document.querySelectorAll('.tab').forEach(t => { t.onclick = () => { document.querySelectorAll('.tab').forEach(x => x.classList.remove('active')); document.querySelectorAll('.tab-content').forEach(x => x.classList.remove('active')); t.classList.add('active'); currentTab = t.dataset.tab; document.getElementById('tab-'+currentTab).classList.add('active'); refreshTab(); }; });
 async function refreshTab(){ if (currentTab === 'inventory') await fetchInventory(); else if (currentTab === 'market') await fetchMarket(); else if (currentTab === 'collection') await fetchCollection(); else if (currentTab === 'achievements') await fetchAchievements(); else if (currentTab === 'stats') await fetchStats(); }
+
 async function tick(){
   const d = await (await fetch('/api/status')).json();
   playerGold = d.gold; playerAutoOpenLevel = d.autoOpenLevel; playerSerialLevel = d.serialHunterLevel;
@@ -182,10 +205,35 @@ async function tick(){
   document.getElementById('cur-mult').textContent = d.sellMultiplier.toFixed(2)+'x';
   document.getElementById('autosell').checked = d.autoSellCommon;
   document.getElementById('auto-open-toggle').checked = d.isAutoOpenEnabled;
-  document.getElementById('equip-weapon').textContent = d.equippedItems.weapon?.name || 'Empty';
-  document.getElementById('equip-armor').textContent = d.equippedItems.armor?.name || 'Empty';
-  document.getElementById('equip-accessory').textContent = d.equippedItems.accessory?.name || 'Empty';
-  document.getElementById('equip-artifact').textContent = d.equippedItems.artifact?.name || 'Empty';
+  
+  // FIX 2: Case-insensitive equipment parsing & Enhanced UI Rendering
+  const eq = {};
+  for (const [key, value] of Object.entries(d.equippedItems || {})) {
+      eq[key.toLowerCase()] = value;
+  }
+
+  function renderEquipSlot(elementId, slotKey) {
+      const item = eq[slotKey];
+      const el = document.getElementById(elementId);
+      if (item) {
+          el.innerHTML = `
+              <div style="display:flex; flex-direction:column; align-items:center; gap:4px; width:100%;">
+                  <span style="font-size:1.5rem;">${iconFor(item)}</span>
+                  <span style="color:${getRarityColor(item.rarity)}; font-weight:bold; font-size:0.85rem; text-align:center;">${item.name}</span>
+                  <span style="font-size:0.7rem; color:#ffd43b;">${item.passiveDescription}</span>
+                  <button class="unequip-btn" onclick="unequipItem('${slotKey}')">Unequip</button>
+              </div>
+          `;
+      } else {
+          el.innerHTML = `<span style="color:#555; font-size:0.8rem;">Empty</span>`;
+      }
+  }
+
+  renderEquipSlot('equip-weapon', 'weapon');
+  renderEquipSlot('equip-armor', 'armor');
+  renderEquipSlot('equip-accessory', 'accessory');
+  renderEquipSlot('equip-artifact', 'artifact');
+
   fetchUpgrades();
   if (d.offlineEarned > 0) showOfflineModal(d.offlineEarned, d.offlineSeconds);
   const eventData = await (await fetch('/api/event')).json();
@@ -196,6 +244,7 @@ async function tick(){
     banner.innerHTML = `${msg} (${Math.ceil(eventData.timeLeft)}s)`;
   } else { banner.style.display = 'none'; }
 }
+
 async function fetchUpgrades(){
   const d = await (await fetch('/api/upgrades')).json();
   document.getElementById('cost-auto').textContent = fmt(d.autoCollector.cost);
@@ -213,6 +262,7 @@ async function fetchUpgrades(){
   document.getElementById('next-serial-chance').textContent = d.serialHunter.nextChance.toFixed(5) + '%';
   document.getElementById('btn-serial').disabled = playerGold < d.serialHunter.cost;
 }
+
 async function fetchInventory(){
   const items = await (await fetch('/api/inventory')).json();
   const list = document.getElementById('invList');
@@ -226,26 +276,54 @@ async function fetchInventory(){
     list.appendChild(div);
   });
 }
+
 async function fetchMarket(){
-  const items = await (await fetch('/api/market')).json();
-  const list = document.getElementById('marketList');
-  list.innerHTML = '';
-  items.forEach(it => {
-    const div = document.createElement('div');
-    div.className = 'market-item';
-    const serialText = it.isSerial ? ` <span class="market-serial">[SERIAL]</span>` : '';
-    div.innerHTML = `<span><span style="color:${getRarityColor(it.rarity)}">${it.emoji} [${it.rarity}]</span> ${it.name}${serialText}</span><span style="color:#ffd43b">${fmt(it.value)}g</span>`;
-    list.appendChild(div);
-  });
+    const items = await (await fetch('/api/market')).json();
+    const list = document.getElementById('marketList');
+    list.innerHTML = '';
+    items.forEach(it => {
+        const div = document.createElement('div');
+        div.className = 'market-item';
+        const serialText = it.isSerial ? ` <span class="market-serial">[SERIAL]</span>` : '';
+        div.innerHTML = `<span><span style="color:${getRarityColor(it.rarity)}">${it.emoji} [${it.rarity}]</span> ${it.name}${serialText}</span><span style="color:#ffd43b">${fmt(it.value)}g</span>`;
+        list.appendChild(div);
+    });
 }
-function getRarityColor(r) { return {Common:'#9aa0a6', Uncommon:'#51cf66', Rare:'#4dabf7', Epic:'#cc5de8', Legendary:'#ffd43b', Mythic:'#ff6b6b'}[r] || '#fff'; }
+
 async function fetchCollection(){ const items = await (await fetch('/api/collection')).json(); const list = document.getElementById('collList'); list.innerHTML = items.length ? '' : '<p style="color:#777; padding:20px; text-align:center">No items discovered yet.</p>'; items.forEach(it => { const div = document.createElement('div'); div.className = 'coll-item ' + it.rarity; div.innerHTML = `<span><b>[${it.rarity}]</b> ${it.name}</span><span style="color:#9a93c9">×${it.count}</span>`; list.appendChild(div); }); }
 async function fetchAchievements(){ const items = await (await fetch('/api/achievements')).json(); const list = document.getElementById('achieveList'); list.innerHTML = ''; items.forEach(a => { const div = document.createElement('div'); div.className = 'achieve' + (a.unlocked ? '' : ' locked'); div.innerHTML = `<span class="icon">${a.icon}</span><div class="info"><b>${a.name}</b><small>${a.description}</small></div>${a.unlocked ? '<span class="check">✓</span>' : '<span style="color:#555">🔒</span>'}`; list.appendChild(div); }); }
 async function fetchStats(){ const s = await (await fetch('/api/stats')).json(); document.getElementById('statsList').innerHTML = `<div class="stat-row"><span>Chests opened</span><span>${fmt(s.chestsOpened)}</span></div><div class="stat-row"><span>Total gold earned</span><span>${fmt(s.totalGoldEarned)}g</span></div><div class="stat-row"><span>Items sold</span><span>${fmt(s.totalItemsSold)}</span></div><div class="stat-row"><span>Unique items discovered</span><span>${s.uniqueItemsDiscovered}</span></div><div class="stat-row"><span>Time played</span><span>${fmtTime(s.timePlayedSeconds)}</span></div>`; }
+
 async function openChest(){ const btn = document.getElementById('chestBtn'); btn.classList.remove('shake'); void btn.offsetWidth; btn.classList.add('shake'); const res = await fetch('/api/open',{method:'POST'}); const d = await res.json(); if(d.error){ toast(d.error,false); return; } const it = d.item; let msg = `✨ ${iconFor(it)} [${it.rarity}] ${it.name}!`; if(it.isSerial) msg = `🌟 SERIAL DROP! #${it.serialNumber} ${it.name}!`; toast(msg, true, it.isSerial); refreshTab(); }
-async function equipItem(i, ev){ const d = await (await fetch(`/api/equip/${i}`,{method:'POST'})).json(); if(d.error){ toast(d.error,false); return; } toast(d.message); tick(); }
-async function sellItem(i, ev){ const d = await (await fetch(`/api/sell/${i}`,{method:'POST'})).json(); if(d.error){ toast(d.error,false); return; } floatText('+'+fmt(d.value)+'g', ev.clientX, ev.clientY); toast(d.message); tick(); }
-async function sellAll(){ const d = await (await fetch('/api/sellall',{method:'POST'})).json(); if(d.error){ toast(d.error,false); return; } toast(d.message); tick(); }
+
+// FIX 1: Call refreshTab() immediately to prevent index shifting bugs
+async function equipItem(i, ev){ 
+    const d = await (await fetch(`/api/equip/${i}`,{method:'POST'})).json(); 
+    if(d.error){ toast(d.error,false); return; } 
+    toast(d.message); 
+    await refreshTab(); // Re-fetches inventory so indices stay correct
+    tick(); 
+}
+
+async function sellItem(i, ev){ 
+    const d = await (await fetch(`/api/sell/${i}`,{method:'POST'})).json(); 
+    if(d.error){ toast(d.error,false); return; } 
+    floatText('+'+fmt(d.value)+'g', ev.clientX, ev.clientY); 
+    toast(d.message); 
+    await refreshTab(); // Re-fetches inventory so indices stay correct
+    tick(); 
+}
+
+// NEW: Unequip function
+async function unequipItem(slot) {
+    const d = await (await fetch(`/api/unequip/${slot}`,{method:'POST'})).json();
+    if(d.error){ toast(d.error,false); return; }
+    toast(d.message);
+    await refreshTab();
+    tick();
+}
+
+async function sellAll(){ const d = await (await fetch('/api/sellall',{method:'POST'})).json(); if(d.error){ toast(d.error,false); return; } toast(d.message); await refreshTab(); tick(); }
 async function toggleAutoSell(enabled){ await fetch(`/api/autosell?enabled=${enabled}`,{method:'POST'}); }
 async function toggleAutoOpen(enabled){ await fetch(`/api/autoopen/toggle?enabled=${enabled}`,{method:'POST'}); }
 async function buyUpgrade(type){ const d = await (await fetch(`/api/upgrade/${type}`,{method:'POST'})).json(); if(d.error){ toast(d.error,false); return; } toast(d.message); tick(); }
