@@ -59,10 +59,24 @@ app.MapPost("/api/rebirth", (Player player) => {
     return Results.Ok(new { message = $"Reborn! Gained {shardsToGain} Soul Shard(s). Total: {player.SoulShards}", shardsGained = shardsToGain, newTotal = player.SoulShards });
 });
 
-// NEW: Recovery Endpoint
 app.MapPost("/api/recover-serials", (Player player, LootGenerator generator) => {
     player.RecoverSerials(generator);
     return Results.Ok(new { message = "All missing Serial items have been restored to your inventory!" });
+});
+
+// UPDATED: Smart Clear Endpoint
+app.MapPost("/api/clear-serials", (Player player) => {
+    int count = player.ClearSerialsFromInventory();
+    if (count > 0) {
+        return Results.Ok(new { message = $"Found and removed {count} Serial item(s)!" });
+    } else {
+        return Results.Ok(new { message = "No Serial items found in inventory or equipment." });
+    }
+});
+
+app.MapPost("/api/purge-serials", (Player player) => {
+    player.PurgeAllSerials();
+    return Results.Ok(new { message = "All Serial items purged! They can drop again." });
 });
 
 app.MapPost("/api/autosell", (List<string> rarities, Player player) => { player.SetAutoSellRarities(rarities); return Results.Ok(new { rarities }); });
