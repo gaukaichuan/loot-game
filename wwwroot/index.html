@@ -12,7 +12,6 @@
   h1 { text-align:center; font-size:2rem; letter-spacing:1px; background:linear-gradient(90deg,#ffd43b,#ff6b6b,#cc5de8); -webkit-background-clip:text; background-clip:text; color:transparent; filter: drop-shadow(0 0 12px rgba(255,212,59,.35)); margin-bottom:6px; }
   .sub { text-align:center; color:#9a93c9; margin-bottom:14px; font-size:.9rem; }
   
-  /* FIX 1: Banner is now inline, not fixed overlay */
   .event-banner {
       width: 100%;
       margin-bottom: 16px;
@@ -32,7 +31,6 @@
   .event-banner.Bonanza { background: linear-gradient(90deg, #40c057, #2b8a3e); display: block; }
 
   .topbar { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-bottom:18px; }
-  /* FIX 3: Slightly smaller pills for better balance */
   .pill { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); backdrop-filter: blur(8px); padding:8px 16px; border-radius:999px; font-weight:600; font-size:.92rem; }
   .pill b { color:#ffd43b; }
   .pill.soul { background: linear-gradient(135deg, rgba(204,93,232,0.2), rgba(255,0,204,0.2)); border-color: #cc5de8; }
@@ -59,7 +57,6 @@
   #toast { text-align:center; min-height:24px; font-weight:600; margin-bottom:14px; }
   .toast-achieve { color:#cc5de8 !important; font-size:1.05rem; }
   
-  /* FIX 2: Tabs wrap cleanly, no scrollbar */
   .tabs {
       display: flex;
       flex-wrap: wrap;
@@ -223,7 +220,6 @@
 </head>
 <body>
 <div class="wrap">
-  <!-- Banner is now inside wrap so it pushes content down instead of overlapping -->
   <div id="eventBanner" class="event-banner"></div>
   <h1>🏰 Mystic Chest Merchant</h1>
   <p class="sub">Open chests · Sell loot · Upgrade your fortune</p>
@@ -356,6 +352,11 @@
           <h3 style="color: #ff6b6b; font-size: 1rem; margin-bottom: 10px;">⚠️ Danger Zone</h3>
           <p style="font-size: 0.8rem; color: #9a93c9; margin-bottom: 10px;">If you accidentally sold a Serial item, click below to reset your collection. The item will be able to drop again!</p>
           <button class="btn-reset" onclick="resetSerials()">🔄 Reset Serial Collection</button>
+          
+          <!-- NEW RECOVERY BUTTON -->
+          <button class="btn-reset" style="background: #40c057; margin-top: 10px;" onclick="recoverSerials()">
+              🚑 Recover Lost Serials
+          </button>
       </div>
   </div>
 </div>
@@ -611,6 +612,17 @@ async function resetSerials() {
         toast(d.message);
         allSerialItems = [];
         tick();
+    }
+}
+
+// NEW: Recover Lost Serials Function
+async function recoverSerials() {
+    if(confirm("This will add ALL missing Serial items to your inventory. Are you sure?")) {
+        const d = await (await fetch('/api/recover-serials',{method:'POST'})).json();
+        toast(d.message, true);
+        allSerialItems = []; // Clear cache to force refresh
+        tick();
+        refreshTab();
     }
 }
 
