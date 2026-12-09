@@ -28,7 +28,7 @@ namespace LootGame.Services
         public bool AutoSellCommon => _state.AutoSellCommon;
         public IReadOnlyList<Item> Inventory => _state.Inventory;
         public Dictionary<string, Item> EquippedItems => _state.EquippedItems;
-        
+
         public int ChestsOpened => _state.ChestsOpened;
         public long TotalGoldEarned => _state.TotalGoldEarned;
         public int TotalItemsSold => _state.TotalItemsSold;
@@ -36,54 +36,61 @@ namespace LootGame.Services
         public IReadOnlyDictionary<string, CollectionEntry> Collection => _state.Collection;
         public IReadOnlyDictionary<string, DateTime> UnlockedAchievements => _state.UnlockedAchievements;
 
-        // --- Stats with Equipment Bonuses ---
-        public int GoldPerSecond 
-        { 
-            get 
+        public int GoldPerSecond
+        {
+            get
             {
                 int baseGps = _state.GoldPerSecond;
-                if (_state.EquippedItems.ContainsKey("Armor")) baseGps += 5; // Armor gives +5 GPS
+                if (_state.EquippedItems.ContainsKey("Armor")) baseGps += 5;
                 return baseGps;
             }
         }
 
-        public double SellMultiplier 
-        { 
-            get 
+        public double SellMultiplier
+        {
+            get
             {
                 double baseMult = _state.SellMultiplier;
-                if (_state.EquippedItems.ContainsKey("Weapon")) baseMult += 0.5; // Weapon gives +0.5x Sell
+                if (_state.EquippedItems.ContainsKey("Weapon")) baseMult += 0.5;
                 return baseMult;
             }
         }
 
         private (int earned, double seconds) _offlineEarnings = (0, 0);
-        public (int earned, double seconds) ConsumeOfflineEarnings() { var r = _offlineEarnings; _offlineEarnings = (0, 0); return r; }
+        public (int earned, double seconds) ConsumeOfflineEarnings()
+        {
+            var r = _offlineEarnings;
+            _offlineEarnings = (0, 0);
+            return r;
+        }
 
         private void ApplyOfflineEarnings()
         {
             var now = DateTime.UtcNow;
             var secs = Math.Min((now - _state.LastSeen).TotalSeconds, 28800);
-            if (secs > 5 && GoldPerSecond > 0)
+            if (secs > 5 && _state.GoldPerSecond > 0)
             {
-                int earned = (int)(secs * GoldPerSecond);
-                _state.Gold += earned; _state.TotalGoldEarned += earned;
+                int earned = (int)(secs * _state.GoldPerSecond);
+                _state.Gold += earned;
+                _state.TotalGoldEarned += earned;
                 _offlineEarnings = (earned, secs);
             }
-            _state.LastTick = now; _state.LastSeen = now;
+            _state.LastTick = now;
+            _state.LastSeen = now;
         }
 
         public void UpdatePassiveGold()
         {
-            CheckAndTriggerEvents(); 
+            CheckAndTriggerEvents();
             var now = DateTime.UtcNow;
             var secs = (now - _state.LastTick).TotalSeconds;
             if (secs >= 1)
             {
                 int gps = GoldPerSecond;
-                if (_state.ActiveEvent == "Bonanza") gps *= 3; 
+                if (_state.ActiveEvent == "Bonanza") gps *= 3;
                 int earned = (int)(secs * gps);
-                _state.Gold += earned; _state.TotalGoldEarned += earned;
+                _state.Gold += earned;
+                _state.TotalGoldEarned += earned;
                 _state.LastTick = now;
             }
             _state.LastSeen = now;
@@ -111,17 +118,23 @@ namespace LootGame.Services
 
         public void SetCurrentLocation(LocationId locId)
         {
-            if (_state.UnlockedLocations.Contains(locId)) { _state.CurrentLocation = locId; Save(); }
+            if (_state.UnlockedLocations.Contains(locId))
+            {
+                _state.CurrentLocation = locId;
+                Save();
+            }
         }
 
         public Item OpenChest()
         {
-            int cost = 50; 
+            int cost = 50;
             UpdatePassiveGold();
             if (_state.Gold < cost) throw new InvalidOperationException("Not enough gold");
-            _state.Gold -= cost; _state.ChestsOpened++;
+            _state.Gold -= cost;
+            _state.ChestsOpened++;
             var item = new LootGenerator().GenerateLoot(_state.CurrentLocation);
-            AddItem(item); CheckAchievements();
+            AddItem(item);
+            CheckAchievements();
             return item;
         }
 
@@ -129,19 +142,22 @@ namespace LootGame.Services
         {
             if (_state.AutoOpenLevel <= 0) return;
             var now = DateTime.UtcNow;
-            var interval = Math.Max(1, 5 - (_state.AutoOpenLevel - 1)); 
+            var interval = Math.Max(1, 5 - (_state.AutoOpenLevel - 1));
             if ((now - _state.LastAutoOpen).TotalSeconds >= interval)
             {
                 bool isFree = _state.ActiveEvent == "Lucky";
-                int cost = isFree ? 0 : 50; 
+                int cost = isFree ? 0 : 50;
                 if (_state.Gold >= cost)
                 {
-                    _state.Gold -= cost; _state.ChestsOpened++;
+                    _state.Gold -= cost;
+                    _state.ChestsOpened++;
                     var item = generator.GenerateLoot(_state.CurrentLocation);
-                    if (_state.ActiveEvent == "Frenzy") item.Value *= 2; 
-                    AddItem(item); CheckAchievements();
+                    if (_state.ActiveEvent == "Frenzy") item.Value *= 2;
+                    AddItem(item);
+                    CheckAchievements();
                 }
-                _state.LastAutoOpen = now; Save();
+                _state.LastAutoOpen = now;
+                Save();
             }
         }
 
@@ -150,10 +166,16 @@ namespace LootGame.Services
             if (_state.AutoSellCommon && item.Rarity == Rarity.Common)
             {
                 int value = (int)(item.Value * SellMultiplier);
-                _state.Gold += value; _state.TotalGoldEarned += value; _state.TotalItemsSold++;
-                RecordCollection(item); Save(); return;
+                _state.Gold += value;
+                _state.TotalGoldEarned += value;
+                _state.TotalItemsSold++;
+                RecordCollection(item);
+                Save();
+                return;
             }
-            _state.Inventory.Add(item); RecordCollection(item); Save();
+            _state.Inventory.Add(item);
+            RecordCollection(item);
+            Save();
         }
 
         private void RecordCollection(Item item)
@@ -164,21 +186,14 @@ namespace LootGame.Services
                 _state.Collection[item.Name] = new CollectionEntry { Rarity = item.Rarity, FirstFound = DateTime.UtcNow, Count = 1 };
         }
 
-        // --- NEW: Equip / Unequip Logic ---
         public Item? EquipItem(int index)
         {
             UpdatePassiveGold();
             if (index < 0 || index >= _state.Inventory.Count) return null;
             var item = _state.Inventory[index];
-            
-            if (item.Slot == "None") return null; // Can't equip consumables
-
-            // Unequip current item in that slot if exists
+            if (item.Slot == "None") return null;
             if (_state.EquippedItems.ContainsKey(item.Slot))
-            {
                 _state.Inventory.Add(_state.EquippedItems[item.Slot]);
-            }
-            
             _state.EquippedItems[item.Slot] = item;
             _state.Inventory.RemoveAt(index);
             Save();
@@ -189,7 +204,6 @@ namespace LootGame.Services
         {
             UpdatePassiveGold();
             if (!_state.EquippedItems.ContainsKey(slot)) return null;
-            
             var item = _state.EquippedItems[slot];
             _state.Inventory.Add(item);
             _state.EquippedItems.Remove(slot);
@@ -201,9 +215,13 @@ namespace LootGame.Services
         {
             UpdatePassiveGold();
             if (index < 0 || index >= _state.Inventory.Count) return null;
-            var item = _state.Inventory[index]; _state.Inventory.RemoveAt(index);
+            var item = _state.Inventory[index];
+            _state.Inventory.RemoveAt(index);
             int value = (int)(item.Value * SellMultiplier);
-            _state.Gold += value; _state.TotalGoldEarned += value; _state.TotalItemsSold++; Save();
+            _state.Gold += value;
+            _state.TotalGoldEarned += value;
+            _state.TotalItemsSold++;
+            Save();
             return item;
         }
 
@@ -211,29 +229,96 @@ namespace LootGame.Services
         {
             UpdatePassiveGold();
             int total = (int)(_state.Inventory.Sum(i => i.Value) * SellMultiplier);
-            _state.TotalItemsSold += _state.Inventory.Count; _state.Inventory.Clear();
-            _state.Gold += total; _state.TotalGoldEarned += total; Save();
+            _state.TotalItemsSold += _state.Inventory.Count;
+            _state.Inventory.Clear();
+            _state.Gold += total;
+            _state.TotalGoldEarned += total;
+            Save();
             return total;
         }
 
         public (int cost, int nextGps) GetAutoCollectorInfo() => ((int)(50 * Math.Pow(1.5, _state.AutoCollectorLevel)), _state.GoldPerSecond + 1);
         public (int cost, double nextMult) GetMerchantSkillInfo() => ((int)(200 * Math.Pow(2.0, _state.MerchantSkillLevel)), Math.Round(SellMultiplier + 0.2, 1));
-        public (int cost, int nextInterval) GetAutoOpenInfo() { if (_state.AutoOpenLevel == 0) return (500, 5); return ((int)(500 * Math.Pow(1.8, _state.AutoOpenLevel)), Math.Max(1, 5 - _state.AutoOpenLevel)); }
+        public (int cost, int nextInterval) GetAutoOpenInfo()
+        {
+            if (_state.AutoOpenLevel == 0) return (500, 5);
+            return ((int)(500 * Math.Pow(1.8, _state.AutoOpenLevel)), Math.Max(1, 5 - _state.AutoOpenLevel));
+        }
 
-        public bool BuyAutoCollector() { UpdatePassiveGold(); var (cost, _) = GetAutoCollectorInfo(); if (_state.Gold >= cost) { _state.Gold -= cost; _state.AutoCollectorLevel++; _state.GoldPerSecond++; Save(); return true; } return false; }
-        public bool BuyMerchantSkill() { UpdatePassiveGold(); var (cost, _) = GetMerchantSkillInfo(); if (_state.Gold >= cost) { _state.Gold -= cost; _state.MerchantSkillLevel++; _state.SellMultiplier += 0.2; Save(); return true; } return false; }
-        public bool BuyAutoOpen() { UpdatePassiveGold(); var (cost, _) = GetAutoOpenInfo(); if (_state.Gold >= cost) { _state.Gold -= cost; _state.AutoOpenLevel++; _state.LastAutoOpen = DateTime.UtcNow; Save(); return true; } return false; }
-        public void SetAutoSellCommon(bool value) { _state.AutoSellCommon = value; Save(); }
+        public bool BuyAutoCollector()
+        {
+            UpdatePassiveGold();
+            var (cost, _) = GetAutoCollectorInfo();
+            if (_state.Gold >= cost)
+            {
+                _state.Gold -= cost;
+                _state.AutoCollectorLevel++;
+                _state.GoldPerSecond++;
+                Save();
+                return true;
+            }
+            return false;
+        }
+
+        public bool BuyMerchantSkill()
+        {
+            UpdatePassiveGold();
+            var (cost, _) = GetMerchantSkillInfo();
+            if (_state.Gold >= cost)
+            {
+                _state.Gold -= cost;
+                _state.MerchantSkillLevel++;
+                _state.SellMultiplier += 0.2;
+                Save();
+                return true;
+            }
+            return false;
+        }
+
+        public bool BuyAutoOpen()
+        {
+            UpdatePassiveGold();
+            var (cost, _) = GetAutoOpenInfo();
+            if (_state.Gold >= cost)
+            {
+                _state.Gold -= cost;
+                _state.AutoOpenLevel++;
+                _state.LastAutoOpen = DateTime.UtcNow;
+                Save();
+                return true;
+            }
+            return false;
+        }
+
+        public void SetAutoSellCommon(bool value)
+        {
+            _state.AutoSellCommon = value;
+            Save();
+        }
 
         public void CheckAndTriggerEvents()
-        { 
+        {
             var now = DateTime.UtcNow;
-            if (!string.IsNullOrEmpty(_state.ActiveEvent) && now > _state.EventEndTime) { _state.ActiveEvent = string.Empty; Save(); }
-            if (string.IsNullOrEmpty(_state.ActiveEvent) && (now - _state.LastEventCheck).TotalSeconds > 60) {
+            if (!string.IsNullOrEmpty(_state.ActiveEvent) && now > _state.EventEndTime)
+            {
+                _state.ActiveEvent = string.Empty;
+                Save();
+            }
+            if (string.IsNullOrEmpty(_state.ActiveEvent) && (now - _state.LastEventCheck).TotalSeconds > 60)
+            {
                 _state.LastEventCheck = now;
-                if (_eventRandom.Next(100) < 15) {
-                    int t = _eventRandom.Next(3); _state.ActiveEvent = t switch { 0 => "Frenzy", 1 => "Lucky", 2 => "Bonanza", _ => "" };
-                    _state.EventEndTime = _state.ActiveEvent switch { "Frenzy" => now.AddSeconds(30), "Lucky" => now.AddSeconds(45), "Bonanza" => now.AddSeconds(45), _ => now }; Save();
+                if (_eventRandom.Next(100) < 15)
+                {
+                    int t = _eventRandom.Next(3);
+                    _state.ActiveEvent = t switch { 0 => "Frenzy", 1 => "Lucky", 2 => "Bonanza", _ => "" };
+                    _state.EventEndTime = _state.ActiveEvent switch
+                    {
+                        "Frenzy" => now.AddSeconds(30),
+                        "Lucky" => now.AddSeconds(45),
+                        "Bonanza" => now.AddSeconds(45),
+                        _ => now
+                    };
+                    Save();
                 }
             }
         }
@@ -241,12 +326,24 @@ namespace LootGame.Services
         public List<string> CheckAchievements()
         {
             var newlyUnlocked = new List<string>();
-            void Unlock(string id) { if (!_state.UnlockedAchievements.ContainsKey(id)) { _state.UnlockedAchievements[id] = DateTime.UtcNow; newlyUnlocked.Add(id); } }
-            if (_state.ChestsOpened >= 1) Unlock("first_chest"); if (_state.ChestsOpened >= 100) Unlock("chestaholic_100");
-            if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Rare)) Unlock("first_rare"); if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Epic)) Unlock("first_epic");
-            if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Legendary)) Unlock("first_legendary"); if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Mythic)) Unlock("first_mythic");
-            if (_state.Gold >= 10000) Unlock("unlock_mine"); if (_state.Gold >= 1000000) Unlock("unlock_cave");
-            if (newlyUnlocked.Count > 0) Save(); return newlyUnlocked;
+            void Unlock(string id)
+            {
+                if (!_state.UnlockedAchievements.ContainsKey(id))
+                {
+                    _state.UnlockedAchievements[id] = DateTime.UtcNow;
+                    newlyUnlocked.Add(id);
+                }
+            }
+            if (_state.ChestsOpened >= 1) Unlock("first_chest");
+            if (_state.ChestsOpened >= 100) Unlock("chestaholic_100");
+            if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Rare)) Unlock("first_rare");
+            if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Epic)) Unlock("first_epic");
+            if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Legendary)) Unlock("first_legendary");
+            if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Mythic)) Unlock("first_mythic");
+            if (_state.Gold >= 10000) Unlock("hoarder_10k");
+            if (_state.Gold >= 1000000) Unlock("unlock_cave");
+            if (newlyUnlocked.Count > 0) Save();
+            return newlyUnlocked;
         }
     }
 }
