@@ -23,6 +23,12 @@ namespace LootGame.Models
         public bool IsAutoOpenEnabled { get; set; } = false;
         public LocationId AutoOpenLocation { get; set; } = LocationId.Village;
 
+        // NEW: Replaced AutoSellCommon with a list of selected rarities
+        public List<string> AutoSellRarities { get; set; } = new List<string>();
+        
+        // NEW: Tracks globally unique serial items
+        public List<string> ObtainedSerialNumbers { get; set; } = new List<string>();
+
         public DateTime LastTick { get; set; } = DateTime.UtcNow;
         public DateTime LastSeen { get; set; } = DateTime.UtcNow;
         public DateTime LastAutoOpen { get; set; } = DateTime.UtcNow;
@@ -34,7 +40,6 @@ namespace LootGame.Models
         public long TotalGoldEarned { get; set; }
         public int TotalItemsSold { get; set; }
         public double TimePlayedSeconds { get; set; }
-        public bool AutoSellCommon { get; set; }
 
         public LocationId CurrentLocation { get; set; } = LocationId.Village;
         public List<LocationId> UnlockedLocations { get; set; } = new List<LocationId> { LocationId.Village };
