@@ -37,6 +37,21 @@ namespace LootGame.Services
         public IReadOnlyDictionary<string, CollectionEntry> Collection => _state.Collection;
         public IReadOnlyDictionary<string, DateTime> UnlockedAchievements => _state.UnlockedAchievements;
 
+        // --- NEW: Rarity Bonus Calculator ---
+        private (int gps, double sell) GetRarityBonus(Rarity r)
+        {
+            return r switch
+            {
+                Rarity.Common => (2, 0),
+                Rarity.Uncommon => (10, 0),
+                Rarity.Rare => (50, 0.02),
+                Rarity.Epic => (250, 0.05),
+                Rarity.Legendary => (1000, 0.15),
+                Rarity.Mythic => (5000, 0.50),
+                _ => (0, 0)
+            };
+        }
+
         private double GetTotalSerialGpsBonus() { double b = 0; foreach (var i in _state.EquippedItems.Values) { if (i.IsSerial) b += i.PassiveGpsBonus; } return b; }
         private double GetTotalSerialSellBonus() { double b = 0; foreach (var i in _state.EquippedItems.Values) { if (i.IsSerial) b += i.PassiveSellBonus; } return b; }
 
@@ -45,9 +60,19 @@ namespace LootGame.Services
             get
             {
                 int b = _state.GoldPerSecond;
+                // Base slot bonuses
                 if (_state.EquippedItems.ContainsKey("Armor")) b += 5;
                 if (_state.EquippedItems.ContainsKey("Artifact")) b = (int)(b * 1.10);
-                return (int)(b + GetTotalSerialGpsBonus());
+                
+                // NEW: Add Rarity Bonuses for ALL equipped items
+                foreach (var item in _state.EquippedItems.Values) {
+                    var (gps, _) = GetRarityBonus(item.Rarity);
+                    b += gps;
+                }
+                
+                // Add Serial Item Bonuses
+                b += (int)GetTotalSerialGpsBonus();
+                return b;
             }
         }
 
@@ -56,8 +81,18 @@ namespace LootGame.Services
             get
             {
                 double b = _state.SellMultiplier;
+                // Base slot bonuses
                 if (_state.EquippedItems.ContainsKey("Weapon")) b += 0.5;
-                return b + GetTotalSerialSellBonus();
+                
+                // NEW: Add Rarity Bonuses for ALL equipped items
+                foreach (var item in _state.EquippedItems.Values) {
+                    var (_, sell) = GetRarityBonus(item.Rarity);
+                    b += sell;
+                }
+                
+                // Add Serial Item Bonuses
+                b += GetTotalSerialSellBonus();
+                return b;
             }
         }
 
