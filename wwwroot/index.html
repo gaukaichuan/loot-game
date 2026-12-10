@@ -405,12 +405,25 @@ function showSerialModal(item) {
     document.body.appendChild(modal);
 }
 
-document.querySelectorAll('.tab').forEach(t => { t.onclick = () => { document.querySelectorAll('.tab').forEach(x => x.classList.remove('active')); document.querySelectorAll('.tab-content').forEach(x => x.classList.remove('active')); t.classList.add('active'); currentTab = t.dataset.tab; document.getElementById('tab-'+currentTab).classList.add('active'); refreshTab(); }; });
+// FIXED: Tab click handler now loads Shop ONLY on click, preventing 5s loop
+document.querySelectorAll('.tab').forEach(t => { t.onclick = () => { 
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active')); 
+    document.querySelectorAll('.tab-content').forEach(x => x.classList.remove('active')); 
+    t.classList.add('active'); 
+    currentTab = t.dataset.tab; 
+    document.getElementById('tab-'+currentTab).classList.add('active'); 
+    
+    if (currentTab === 'shop') {
+        fetchShop(); // Only runs when you click the tab!
+    } else {
+        refreshTab(); // Runs every 5 seconds for other tabs
+    }
+}; });
 
+// FIXED: Shop completely removed from auto-refresh loop
 async function refreshTab(){ 
   if (currentTab === 'inventory') await fetchInventory(); 
   else if (currentTab === 'serials') await fetchSerialCollection(); 
-  else if (currentTab === 'shop') await fetchShop(); 
   else if (currentTab === 'history') await fetchHistory(); 
   else if (currentTab === 'prestige') await fetchPrestige(); 
   else if (currentTab === 'market') await fetchMarket(); 
@@ -556,7 +569,6 @@ async function claimSerialReward() { const d = await (await fetch('/api/claim-se
 
 async function fetchShop() {
     try {
-        // 1. Fetch Shop Items
         const shopRes = await fetch('/api/shop');
         if (!shopRes.ok) throw new Error("Shop API failed");
         const shopData = await shopRes.json();
@@ -565,7 +577,6 @@ async function fetchShop() {
         shopNextRefreshTs = Date.now() + (shopData.refreshIn || 0) * 1000;
         document.getElementById('shopShards').textContent = playerSoulShards;
 
-        // Render Shop Items
         const list = document.getElementById('shopItemList');
         list.innerHTML = '';
         (shopData.items || []).forEach(item => {
@@ -574,7 +585,6 @@ async function fetchShop() {
             list.appendChild(div);
         });
 
-        // 2. Fetch Boxes individually (safer than Promise.all)
         const boxList = document.getElementById('boxList');
         boxList.innerHTML = '';
         const boxes = ['Ancient','Royal','Celestial','Divine','Forbidden'];
@@ -582,24 +592,17 @@ async function fetchShop() {
         for (const box of boxes) {
             try {
                 const res = await fetch(`/api/box-info?boxType=${box}`);
-                if (!res.ok) { 
-                    console.error(`Failed to fetch ${box} box (Status: ${res.status})`); 
-                    continue; 
-                }
+                if (!res.ok) { console.error(`Failed to fetch ${box} box`); continue; }
                 const info = await res.json();
                 boxInfoCache[box] = info;
 
                 const div = document.createElement('div'); div.className = 'box-item';
                 div.innerHTML = `<h4>${box} Box</h4><p class="price-tag">${info.price} 💎</p><p style="color:#40c057;">Serial Chance: ${info.serialChance.toFixed(2)}%</p><p class="pity-tag">Pity: ${info.currentPity}/${info.pityThreshold}</p><p style="color:#777;">Daily: ${info.dailyLimit}/10</p><button class="btn-box" onclick="openBox('${box}')" ${info.dailyLimit >= 10 ? 'disabled' : ''}>${info.dailyLimit >= 10 ? 'Limit Reached' : 'Open'}</button>`;
                 boxList.appendChild(div);
-            } catch (e) {
-                console.error(`Error loading ${box} box:`, e);
-            }
+            } catch (e) { console.error(`Error loading ${box} box:`, e); }
         }
         startShopTimer();
-    } catch (e) {
-        console.error("Critical error in fetchShop:", e);
-    }
+    } catch (e) { console.error("Critical error in fetchShop:", e); }
 }
 
 function startShopTimer() {
