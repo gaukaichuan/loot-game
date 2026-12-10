@@ -493,39 +493,41 @@
 // Sound synthesis using Web Audio API
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 function playSound(type) {
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-  osc.connect(gain);
-  gain.connect(audioCtx.destination);
-  
-  if (type === 'chest') {
-    osc.frequency.setValueAtTime(400, audioCtx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(800, audioCtx.currentTime + 0.1);
-    gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.2);
-  } else if (type === 'coin') {
-    osc.frequency.setValueAtTime(1200, audioCtx.currentTime);
-    gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.15);
-  } else if (type === 'rare') {
-    osc.frequency.setValueAtTime(600, audioCtx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(1200, audioCtx.currentTime + 0.3);
-    gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.4);
-  } else if (type === 'mythic') {
-    osc.frequency.setValueAtTime(400, audioCtx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(1600, audioCtx.currentTime + 0.5);
-    gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.6);
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.6);
-  }
+  try {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    
+    if (type === 'chest') {
+      osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(800, audioCtx.currentTime + 0.1);
+      gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.2);
+    } else if (type === 'coin') {
+      osc.frequency.setValueAtTime(1200, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.15);
+    } else if (type === 'rare') {
+      osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(1200, audioCtx.currentTime + 0.3);
+      gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.4);
+    } else if (type === 'mythic') {
+      osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(1600, audioCtx.currentTime + 0.5);
+      gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.6);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.6);
+    }
+  } catch(e) { console.log('Sound error:', e); }
 }
 
 // Floating text system
@@ -540,8 +542,10 @@ function showFloatingText(text, x, y, color = '#ffd43b', size = '1.2rem') {
 // Confetti system
 const confettiCanvas = document.getElementById('confettiCanvas');
 const confettiCtx = confettiCanvas.getContext('2d');
-confettiCanvas.width = window.innerWidth;
-confettiCanvas.height = window.innerHeight;
+if (confettiCanvas) {
+  confettiCanvas.width = window.innerWidth;
+  confettiCanvas.height = window.innerHeight;
+}
 let confettiParticles = [];
 
 function launchConfetti(count = 100) {
@@ -560,6 +564,7 @@ function launchConfetti(count = 100) {
 }
 
 function animateConfetti() {
+  if (!confettiCtx) return;
   confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
   confettiParticles = confettiParticles.filter(p => p.y < confettiCanvas.height);
   confettiParticles.forEach(p => {
@@ -580,8 +585,10 @@ animateConfetti();
 // Particle background system
 const particleCanvas = document.getElementById('particleCanvas');
 const particleCtx = particleCanvas.getContext('2d');
-particleCanvas.width = window.innerWidth;
-particleCanvas.height = window.innerHeight;
+if (particleCanvas) {
+  particleCanvas.width = window.innerWidth;
+  particleCanvas.height = window.innerHeight;
+}
 let particles = [];
 
 function initParticles() {
@@ -598,6 +605,7 @@ function initParticles() {
 }
 
 function animateParticles() {
+  if (!particleCtx) return;
   particleCtx.clearRect(0, 0, particleCanvas.width, particleCanvas.height);
   particles.forEach(p => {
     p.x += p.vx;
@@ -619,6 +627,7 @@ animateParticles();
 // Rarity reveal effect
 function triggerRarityReveal(rarity) {
   const flash = document.getElementById('revealFlash');
+  if (!flash) return;
   flash.className = 'reveal-flash ' + rarity;
   flash.style.opacity = '1';
   setTimeout(() => { flash.style.opacity = '0'; }, 1500);
@@ -634,9 +643,11 @@ function triggerRarityReveal(rarity) {
 
 // Achievement celebration
 function showAchievementModal(title, desc) {
+  const modal = document.getElementById('achievementModal');
+  if (!modal) return;
   document.getElementById('achieveTitle').textContent = title;
   document.getElementById('achieveDesc').textContent = desc;
-  document.getElementById('achievementModal').classList.add('active');
+  modal.classList.add('active');
   launchConfetti(150);
   playSound('mythic');
 }
@@ -647,8 +658,9 @@ function closeAchievementModal() {
 
 // Merchant reactions
 function setMerchantReaction(text) {
-  document.getElementById('merchantReaction').textContent = text;
-  setTimeout(() => { document.getElementById('merchantReaction').textContent = 'Welcome, adventurer!'; }, 3000);
+  const el = document.getElementById('merchantReaction');
+  if (el) el.textContent = text;
+  setTimeout(() => { if (el) el.textContent = 'Welcome, adventurer!'; }, 3000);
 }
 
 // ================= GAME VARIABLES =================
@@ -662,11 +674,58 @@ let serialStats = {};
 let shopDataCache = null; let boxInfoCache = {};
 let shopNextRefreshTs = 0; let shopTimerRunning = false;
 
-const ICON_MAP = { "Rusty Dagger":"🗡️","Wooden Shield":"🪵","Torn Cloak":"🧥","Stale Bread":"🍞","Copper Coin":"🪙", "Iron Sword":"⚔️","Leather Armor":"🦺","Silver Ring":"💍","Health Potion":"🧪","Wolf Pelt":"🐺", "Steel Longsword":"🤺","Mithril Helm":"⛑️","Ruby Amulet":"📿","Elven Bow":"🏹","Magic Scroll":"📜", "Enchanted Staff":"🪄","Dragon Scale Mail":"🐲","Phoenix Feather":"🪶","Void Crystal":"🔮","Soul Gem":"💠", "Excalibur":"👑⚔️","Crown of Kings":"🤴","Aegis of Light":"✨","Thunder God's Hammer":"⚡🔨","Immortal's Heart":"💖", "Echo of the Ancients":"👻","Tear of the Cosmos":"🌠","Fragment of the Void":"🌑","Chronos Shard":"⌛","Godslayer Blade":"☠️🗡️", "Rusty Iron Sword":"🪝","Wooden Guardian Shield":"🛡️","Silver Fang Dagger":"🦷","Emerald Ring":"💚","Frostbite Staff":"❄️🪄", "Dragon Scale Armor":"🐉🛡️","Void Crystal Blade":"🌌🗡️","King's Excalibur":"👑⚔️","Crown of Eternity":"♾️👑", "Infernal Demonblade":"😈🗡️","Celestial Orb":"🌟🔮","Golden Treasure Compass":"🧭✨","Chronos Pocket Watch":"🕰️", "Ancient Dragon Egg":"🥚🔥","Forbidden Spellbook":"📕🔒","Wings of Rebirth":"🦅✨","Shadow King's Skull":"💀👑", "Dragon Emperor's Crown":"🐲👑","Infinity Heart":"♾️❤️‍🔥" };
+// FIXED: Expanded ICON_MAP covering all 125+ items
+const ICON_MAP = { 
+  // Normal loot
+  "Rusty Dagger":"🗡️","Wooden Shield":"🪵","Torn Cloak":"🧥","Stale Bread":"🍞","Copper Coin":"🪙",
+  "Iron Sword":"⚔️","Leather Armor":"🦺","Silver Ring":"💍","Health Potion":"🧪","Wolf Pelt":"🐺",
+  "Steel Longsword":"🤺","Mithril Helm":"⛑️","Ruby Amulet":"📿","Elven Bow":"🏹","Magic Scroll":"📜",
+  "Enchanted Staff":"🪄","Dragon Scale Mail":"🐲","Phoenix Feather":"🪶","Void Crystal":"🔮","Soul Gem":"💠",
+  "Excalibur":"👑","Crown of Kings":"🤴","Aegis of Light":"✨","Thunder God's Hammer":"🔨","Immortal's Heart":"💖",
+  "Echo of the Ancients":"👻","Tear of the Cosmos":"🌠","Fragment of the Void":"🌑","Chronos Shard":"⌛","Godslayer Blade":"☠️",
+  // Original 20 serials
+  "Rusty Iron Sword":"🪝","Wooden Guardian Shield":"🛡️","Silver Fang Dagger":"🦷","Emerald Ring":"💚","Frostbite Staff":"❄️",
+  "Dragon Scale Armor":"🐉","Void Crystal Blade":"🌌","King's Excalibur":"👑","Crown of Eternity":"♾️","Infernal Demonblade":"😈",
+  "Celestial Orb":"🌟","Golden Treasure Compass":"🧭","Chronos Pocket Watch":"🕰️","Ancient Dragon Egg":"🥚","Forbidden Spellbook":"📕",
+  "Wings of Rebirth":"🦅","Shadow King's Skull":"💀","Dragon Emperor's Crown":"🐲","Infinity Heart":"❤️‍🔥",
+  // Expansion 0021-0040 (Legendary)
+  "Golden Pharaoh Crown":"👑","Dragon King's Heart":"❤️‍🔥","Eternal Fortune Coin":"🪙","Celestial Treasure Map":"🗺️","Royal Merchant Ring":"💍",
+  "Ancient King's Scepter":"🔱","Emerald Dragon Scale":"🐉","Golden Hourglass":"⌛","Imperial Treasure Key":"🗝️","Titan's Golden Hammer":"🔨",
+  "Crystal Fortune Ball":"🔮","Royal Treasure Compass":"🧭","Angel's Golden Halo":"😇","Midnight Diamond":"💎","Dragon Emperor Medal":"🎖️",
+  "Sacred Treasure Scroll":"📜","Golden Griffin Statue":"🦅","Eternal King's Crown":"👑","Divine Treasure Orb":"🌐",
+  // Expansion 0041-0060 (Mythic)
+  "Starfall Pendant":"🌠","Moonlight Amulet":"🌙","Soulbound Grimoire":"📖","Infinity Gem":"💠",
+  "Arcane Spellbook":"🪄","Astral Dragon Eye":"👁️","Timekeeper's Watch":"⏰","Forbidden Magic Wand":"✨","Cosmic Energy Core":"☄️",
+  "Shadow Phoenix Wing":"🪽","Eternal Flame Crystal":"🔥","Nebula Crown":"🌌","Frozen Soul Stone":"❄️","Celestial Dragon Orb":"🐲",
+  "Dimension Shard":"🌀","Witch's Lucky Cauldron":"🧙","Universe Fragment":"🌠","Chaos Magic Stone":"🎲","Godslayer Relic":"⚔️",
+  // Expansion 0061-0080 (Ancient/Epic)
+  "Lost Atlantis Trident":"🔱","Mummy's Golden Scarab":"🪲","Ancient Pyramid Idol":"🗿","Cursed Treasure Skull":"💀","Forgotten King's Ring":"💍",
+  "Sunken Treasure Pearl":"🦪","Ancient Dragon Fossil":"🦴","Lost Civilization Tablet":"🪨","Temple Guardian Mask":"🎭","Sacred Golden Lotus":"🪷",
+  "Tomb of Eternal Wisdom":"⚰️","Abyssal Treasure Anchor":"⚓","Ancient War Drum":"🥁","Forgotten Treasure Chest":"🧰","Serpent King's Fang":"🐍",
+  "Eternal Sandstone":"🏜️","Atlantis Crown Jewel":"👑","Guardian of Time Statue":"🗽","Lost Empire Coin":"🪙","Ancient World Key":"🗝️",
+  // Expansion 0081-0100 (Tech/Legendary)
+  "Quantum Treasure Chip":"🔌","Cybernetic Fortune Core":"🤖","Holographic Crown":"👓","AI Merchant Processor":"🧠","Nano Gold Generator":"⚙️",
+  "Quantum Hourglass":"⏳","Galactic Treasure Scanner":"📡","Plasma Diamond":"💎","Digital Fortune Cube":"🎲","Cyber Dragon Core":"🐉",
+  "Neural Luck Engine":"🧬","Hyperdrive Battery":"🔋","Infinity Processor":"💾","Stellar Energy Capsule":"🚀","Quantum Reality Shard":"🔷",
+  "Robotic Treasure Arm":"🦾","Galactic Emperor Badge":"🛡️","AI Fortune Assistant":"🤝","Omega Reactor":"☢️","Universal Data Crystal":"💿",
+  // Expansion 0101-0120 (Divine/Mythic)
+  "Excalibur of Fortune":"⚔️","Crown of the Immortal":"👑","Heart of the Universe":"💖","The Golden Singularity":"🌟","God's Treasure Vault":"🏦",
+  "Eternal Phoenix Crown":"🔥","The First Dragon Egg":"🥚","Infinity Treasure Key":"🗝️","Celestial Emperor's Throne":"🪑","The Last Wish Crystal":"🔮",
+  "Absolute Fortune Relic":"🏆","World Ender Artifact":"🌋","Divine Time Machine":"🕰️","Omniscient Eye":"👁️","The Millionaire's Soul":"💫",
+  "Eternal Cosmos Stone":"🪐","Reality Breaker Crown":"💥","The Creator's Treasure":"🌍","Absolute Zero Diamond":"❄️","The Ultimate Fortune":"♾️",
+  // Secret 0121-0125
+  "The Forgotten One":"🎁","Golden Billionaire":"🎁","The Immortal Merchant":"🎁","Lucky Number 777":"🎁","Chest Destroyer":"🎁"
+};
 
 function getRarityName(r) { const map = { 0: 'Common', 1: 'Uncommon', 2: 'Rare', 3: 'Epic', 4: 'Legendary', 5: 'Mythic' }; return map[r] || r; }
 function getRarityIndex(r) { return {Common:0, Uncommon:1, Rare:2, Epic:3, Legendary:4, Mythic:5}[r] || 0; }
-function iconFor(item){ return ICON_MAP[item.name] || getRarityName(item.rarity) || "📦"; }
+
+// FIXED: iconFor now checks item.emoji as fallback
+function iconFor(item){ 
+  if (!item) return "📦";
+  return ICON_MAP[item.name] || item.emoji || getRarityName(item.rarity) || "📦"; 
+}
+
 function fmt(n){ if (n >= 1e9) return (n/1e9).toFixed(2)+'B'; if (n >= 1e6) return (n/1e6).toFixed(2)+'M'; if (n >= 1e3) return (n/1e3).toFixed(2)+'K'; return Math.floor(n).toString(); }
 function fmtTime(sec){ const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60), s = Math.floor(sec%60); if (h > 0) return `${h}h ${m}m`; if (m > 0) return `${m}m ${s}s`; return `${s}s`; }
 function timeAgo(dateStr) { const seconds = Math.floor((new Date() - new Date(dateStr)) / 1000); let interval = seconds / 31536000; if (interval > 1) return Math.floor(interval) + "y ago"; interval = seconds / 2592000; if (interval > 1) return Math.floor(interval) + "mo ago"; interval = seconds / 86400; if (interval > 1) return Math.floor(interval) + "d ago"; interval = seconds / 3600; if (interval > 1) return Math.floor(interval) + "h ago"; interval = seconds / 60; if (interval > 1) return Math.floor(interval) + "m ago"; return Math.floor(seconds) + "s ago"; }
@@ -781,7 +840,6 @@ async function fetchSerialCollection() {
   document.getElementById('serialProgressBar').style.width = progressPercent + '%'; 
   document.getElementById('serialProgressText').textContent = `${ownedCount} / ${totalCount} Found (${progressPercent.toFixed(1)}%)`;
   
-  // NEW: Add milestone markers
   const container = document.getElementById('serialProgressContainer');
   container.querySelectorAll('.milestone-marker').forEach(m => m.remove());
   [5, 10, 15, 20, 25].forEach(milestone => {
@@ -840,7 +898,7 @@ async function fetchMarket(){
     const serialText = isSerial ? ` <span class="market-serial">[SERIAL]</span>` : ''; const secretText = it.isSecret ? ` <span style="color:#ffd43b;">[SECRET]</span>` : '';
     const actualPrice = Math.floor(it.value * currentSellMultiplier);
     const priceDisplay = currentSellMultiplier > 1.0 ? `<span style="color:#ffd43b">${fmt(actualPrice)}g <span style="font-size:0.75rem; color:#777;">(Base: ${fmt(it.value)}g)</span></span>` : `<span style="color:#ffd43b">${fmt(it.value)}g</span>`;
-    div.innerHTML = `<span><span style="color:${getRarityColor(it.rarity)}">${it.emoji} [${getRarityName(it.rarity)}]</span> ${it.name}${serialText}${secretText} ${serialStatus}</span>${priceDisplay}`;
+    div.innerHTML = `<span><span style="color:${getRarityColor(it.rarity)}">${iconFor(it)} [${getRarityName(it.rarity)}]</span> ${it.name}${serialText}${secretText} ${serialStatus}</span>${priceDisplay}`;
     list.appendChild(div);
   });
 }
@@ -914,32 +972,28 @@ async function openBox(boxType) {
   playerSoulShards = d.newShards; tick(); fetchShop(); 
 }
 
-// NEW: Enhanced chest opening with animation
+// Enhanced chest opening with animation
 async function openChest(){ 
   const chestVisual = document.getElementById('chestVisual');
   const overlay = document.getElementById('chestOverlay');
   
-  // Shake animation
-  chestVisual.classList.add('shaking');
+  if (chestVisual) chestVisual.classList.add('shaking');
   playSound('chest');
   setMerchantReaction('🎲 Opening chest...');
   
-  // Show overlay
-  overlay.classList.add('active');
+  if (overlay) overlay.classList.add('active');
   
-  // Wait for animation
   await new Promise(resolve => setTimeout(resolve, 1000));
   
   const res = await fetch('/api/open',{method:'POST'});
   const d = await res.json();
   
-  overlay.classList.remove('active');
-  chestVisual.classList.remove('shaking');
+  if (overlay) overlay.classList.remove('active');
+  if (chestVisual) chestVisual.classList.remove('shaking');
   
   if(d.error){ toast(d.error,false); return; } 
   const it = d.item; 
   
-  // Trigger rarity effects
   const rarityName = getRarityName(it.rarity);
   triggerRarityReveal(rarityName);
   
