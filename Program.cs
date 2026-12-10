@@ -130,7 +130,7 @@ app.MapPost("/api/claim-serial-reward", (Player player) => {
     return Results.Ok(new { message = $"🎉 CONGRATULATIONS! You collected all serial items! Reward: +{gold/1000}K gold + {shards} Soul Shards!", gold, shards });
 });
 
-// --- MYSTERY BOXES (NEW) ---
+// --- MYSTERY BOXES ---
 app.MapGet("/api/box-info", (string boxType, Player player) => {
     var (price, serialChance, pityThreshold) = player.GetBoxInfo(boxType);
     int currentPity = player.GetPity(boxType);
@@ -153,7 +153,7 @@ app.MapPost("/api/open-box", (string boxType, Player player) => {
     }
 });
 
-// --- PRESTIGE SHOP (NEW) ---
+// --- PRESTIGE SHOP ---
 app.MapGet("/api/shop", (Player player) => {
     var stock = player.GetShopStock();
     var timeLeft = (player.ShopRefreshTime - DateTime.UtcNow).TotalSeconds;
