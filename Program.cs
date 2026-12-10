@@ -1,3 +1,4 @@
+using System;
 using LootGame.Models;
 using LootGame.Services;
 
@@ -10,8 +11,9 @@ builder.Services.AddSingleton<Player>();
 var app = builder.Build();
 app.UseDefaultFiles(); app.UseStaticFiles();
 
+// --- STATUS & CORE ---
 app.MapGet("/api/status", (Player player, LootGenerator generator) => {
-    player.UpdatePassiveGold();
+    player.UpdatePassiveGold(); 
     player.ProcessAutoOpen(generator);
     player.CheckSecretUnlocks();
     var offline = player.ConsumeOfflineEarnings();
@@ -25,16 +27,15 @@ app.MapGet("/api/status", (Player player, LootGenerator generator) => {
         player.CurrentLocation, player.EquippedItems,
         player.SerialHunterLevel, player.ObtainedSerialNumbers,
         player.SoulShards, player.Rebirths,
-        player.PrestigeMultiplier, player.PendingSoulShards,
-        player.RebirthThreshold,
-        player.SerialsFound, player.TotalSerials,
-        player.SerialCompletionRewardClaimed,
+        player.PendingSoulShards, player.RebirthThreshold,
+        player.SerialsFound, player.TotalSerials, player.SerialCompletionRewardClaimed,
         SerialCompletionReward = canClaim ? new { gold = rewardGold, shards = rewardShards } : null,
         SerialStats = new {
             gps = st.Gps, sell = st.Sell, all = st.AllEarnings, luck = st.Luck,
             drop = st.DropRate, chestSpeed = st.ChestSpeed, doubleLoot = st.DoubleLoot,
             bonusChest = st.BonusChest, serialDiscovery = st.SerialDiscovery
         },
+        ShopRefreshTime = player.ShopRefreshTime,
         OfflineEarned = offline.earned, OfflineSeconds = offline.seconds
     });
 });
@@ -75,6 +76,7 @@ app.MapPost("/api/unequip/{slot}", (string slot, Player player) => {
     return item != null ? Results.Ok(new { message = $"Unequipped {item.Name}!" }) : Results.BadRequest(new { error = "Nothing equipped." });
 });
 
+// --- UPGRADES ---
 app.MapGet("/api/upgrades", (Player player) => {
     player.UpdatePassiveGold();
     var auto = player.GetAutoCollectorInfo();
@@ -94,6 +96,7 @@ app.MapPost("/api/upgrade/merchant", (Player player) => player.BuyMerchantSkill(
 app.MapPost("/api/upgrade/autoopen", (Player player) => player.BuyAutoOpen() ? Results.Ok(new { message = "Auto-Opener upgraded!", level = player.AutoOpenLevel }) : Results.BadRequest(new { error = "Not enough gold." }));
 app.MapPost("/api/upgrade/serial", (Player player) => player.BuySerialHunter() ? Results.Ok(new { message = "Serial Hunter upgraded!", level = player.SerialHunterLevel }) : Results.BadRequest(new { error = "Not enough gold." }));
 
+// --- PRESTIGE & REBIRTH ---
 app.MapPost("/api/rebirth", (Player player) => {
     var (canRebirth, shardsToGain) = player.GetRebirthInfo();
     if (!canRebirth) return Results.BadRequest(new { error = "Not enough lifetime gold to rebirth." });
@@ -101,6 +104,7 @@ app.MapPost("/api/rebirth", (Player player) => {
     return Results.Ok(new { message = $"Reborn! Gained {shardsToGain} Soul Shard(s). Total: {player.SoulShards}", shardsGained = shardsToGain, newTotal = player.SoulShards });
 });
 
+// --- SERIAL MANAGEMENT ---
 app.MapPost("/api/recover-serials", (Player player, LootGenerator generator) => {
     player.RecoverSerials(generator);
     return Results.Ok(new { message = "All missing Serial items have been restored to your inventory!" });
@@ -117,8 +121,6 @@ app.MapPost("/api/purge-serials", (Player player) => {
     return Results.Ok(new { message = "All Serial items purged! They can drop again." });
 });
 
-app.MapPost("/api/autosell", (List<string> rarities, Player player) => { player.SetAutoSellRarities(rarities); return Results.Ok(new { rarities }); });
-app.MapPost("/api/autoopen/toggle", (bool enabled, Player player) => { player.SetAutoOpenEnabled(enabled); return Results.Ok(new { enabled }); });
 app.MapPost("/api/reset-serials", (Player player) => { player.ResetSerialCollection(); return Results.Ok(new { message = "Serial collection reset!" }); });
 
 app.MapPost("/api/claim-serial-reward", (Player player) => {
@@ -128,8 +130,45 @@ app.MapPost("/api/claim-serial-reward", (Player player) => {
     return Results.Ok(new { message = $"🎉 CONGRATULATIONS! You collected all serial items! Reward: +{gold/1000}K gold + {shards} Soul Shards!", gold, shards });
 });
 
-app.MapGet("/api/serial-history", (Player player) => Results.Ok(player.GetSerialHistory()));
-app.MapGet("/api/chest-history", (Player player) => Results.Ok(player.GetChestHistory()));
+// --- MYSTERY BOXES (NEW) ---
+app.MapGet("/api/box-info", (string boxType, Player player) => {
+    var (price, serialChance, pityThreshold) = player.GetBoxInfo(boxType);
+    int currentPity = player.GetPity(boxType);
+    int dailyLimit = player.GetBoxLimit(boxType);
+    return Results.Ok(new { price, serialChance = serialChance * 100, pityThreshold, currentPity, dailyLimit, maxDaily = 10 });
+});
+
+app.MapPost("/api/open-box", (string boxType, Player player) => {
+    var (canBuy, error) = player.CanBuyBox(boxType);
+    if (!canBuy) return Results.BadRequest(new { error });
+    try {
+        var (item, isSerial, pityTriggered) = player.OpenMysteryBox(boxType);
+        return Results.Ok(new { 
+            item, isSerial, pityTriggered,
+            message = isSerial ? $"🌟 SERIAL FOUND: {item.Name}!" : $"Opened {boxType} Box!",
+            newShards = player.SoulShards
+        });
+    } catch (InvalidOperationException ex) {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+});
+
+// --- PRESTIGE SHOP (NEW) ---
+app.MapGet("/api/shop", (Player player) => {
+    var stock = player.GetShopStock();
+    var timeLeft = (player.ShopRefreshTime - DateTime.UtcNow).TotalSeconds;
+    return Results.Ok(new { items = stock, refreshIn = Math.Max(0, timeLeft) });
+});
+
+app.MapPost("/api/buy-shop-item", (string itemId, Player player) => {
+    var (success, message) = player.BuyShopItem(itemId);
+    if (!success) return Results.BadRequest(new { error = message });
+    return Results.Ok(new { message, newShards = player.SoulShards });
+});
+
+// --- MISC ---
+app.MapPost("/api/autosell", (List<string> rarities, Player player) => { player.SetAutoSellRarities(rarities); return Results.Ok(new { rarities }); });
+app.MapPost("/api/autoopen/toggle", (bool enabled, Player player) => { player.SetAutoOpenEnabled(enabled); return Results.Ok(new { enabled }); });
 
 app.MapGet("/api/event", (Player player) => { player.CheckAndTriggerEvents(); return Results.Ok(new { activeEvent = player.ActiveEvent, endTime = player.EventEndTime, timeLeft = Math.Max(0, (player.EventEndTime - DateTime.UtcNow).TotalSeconds) }); });
 
@@ -161,5 +200,8 @@ app.MapGet("/api/market", (LootGenerator generator) => Results.Ok(generator.GetA
 app.MapGet("/api/droprates", (Player player, LootGenerator generator) =>
     Results.Ok(generator.GetDropRates(player.SerialHunterLevel, player.CurrentLocation, player.ComputeSerialStats())));
 
-app.MapFallbackToFile("index.html");
+app.MapGet("/api/serial-history", (Player player) => Results.Ok(player.GetSerialHistory()));
+app.MapGet("/api/chest-history", (Player player) => Results.Ok(player.GetChestHistory()));
+
+app.MapFallbackToFile("index.html"); 
 app.Run();
