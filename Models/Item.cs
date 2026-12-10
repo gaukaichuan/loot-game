@@ -20,6 +20,9 @@ namespace LootGame.Models
         // NEW: typed passive stats for the 100+ expansion
         public Dictionary<SerialStat, double> Passives { get; set; } = new();
 
+        // NEW: stacking count
+        public int Count { get; set; } = 1;
+
         // NEW: secret items
         public bool IsSecret { get; set; } = false;
         public string SecretRequirement { get; set; } = "";
