@@ -72,7 +72,6 @@ namespace LootGame.Services
             return (gps, sell);
         }
 
-        // NEW: Aggregate equipped serial stats with soft caps
         public SerialStats ComputeSerialStats()
         {
             var s = new SerialStats();
@@ -140,9 +139,7 @@ namespace LootGame.Services
             var item = _generator.GenerateLoot(_state.CurrentLocation, _state.SerialHunterLevel, _state.ObtainedSerialNumbers, stats);
             AddItem(item);
             RecordChestOpening(item);
-            // Double loot
             if (!item.IsSerial && _random.NextDouble() < stats.DoubleLoot) AddItem(ClonePlain(item));
-            // Bonus chest
             if (_random.NextDouble() < stats.BonusChest) {
                 var extra = _generator.GenerateLoot(_state.CurrentLocation, _state.SerialHunterLevel, _state.ObtainedSerialNumbers, stats);
                 AddItem(extra);
@@ -364,23 +361,34 @@ namespace LootGame.Services
             return _state.ChestHistory.Take(50).ToList();
         }
 
-        // NEW: Check and unlock secret items
         public List<Item> CheckSecretUnlocks() {
             var unlocked = new List<Item>();
             foreach (var sec in _generator.SecretItems) {
                 if (_state.ObtainedSerialNumbers.Contains(sec.SerialNumber)) continue;
-                bool met = sec.SerialNumber switch {
-                    "SER-0121" => _state.ChestsOpened >= 100000,
-                    "SER-0122" => _state.TotalGoldEarned >= 1_000_000_000,
-                    "SER-0123" => _state.Rebirths >= 100,
-                    "SER-0124" => _state.ObtainedSerialNumbers.Count >= 777,
-                    "SER-0125" => _state.ChestsOpened >= 1_000_000,
-                    _ => false
-                };
+
+                bool met = false;
+                if (sec.SerialNumber == "SER-0121" && _state.ChestsOpened >= 100000) met = true;
+                if (sec.SerialNumber == "SER-0122" && _state.TotalGoldEarned >= 1000000000) met = true;
+                if (sec.SerialNumber == "SER-0123" && _state.Rebirths >= 100) met = true;
+                if (sec.SerialNumber == "SER-0124" && _state.ObtainedSerialNumbers.Count >= 777) met = true;
+                if (sec.SerialNumber == "SER-0125" && _state.ChestsOpened >= 1000000) met = true;
+
                 if (met) {
                     _state.ObtainedSerialNumbers.Add(sec.SerialNumber);
                     _state.SerialDiscoveryHistory[sec.SerialNumber] = DateTime.UtcNow;
-                    _state.Inventory.Add(Clone(sec));
+                    _state.Inventory.Add(new Item {
+                        Name = sec.Name,
+                        Rarity = sec.Rarity,
+                        Value = sec.Value,
+                        Emoji = sec.Emoji,
+                        Slot = sec.Slot,
+                        SerialNumber = sec.SerialNumber,
+                        PassiveDescription = sec.PassiveDescription,
+                        Passives = new Dictionary<SerialStat, double>(sec.Passives),
+                        IsSecret = sec.IsSecret,
+                        SecretRequirement = sec.SecretRequirement,
+                        Count = 1
+                    });
                     unlocked.Add(sec);
                 }
             }
@@ -389,13 +397,27 @@ namespace LootGame.Services
         }
 
         private static Item Clone(Item s) => new Item {
-            Name=s.Name, Rarity=s.Rarity, Value=s.Value, Emoji=s.Emoji, Slot=s.Slot,
-            SerialNumber=s.SerialNumber, PassiveDescription=s.PassiveDescription,
-            Passives=new Dictionary<SerialStat, double>(s.Passives),
-            IsSecret=s.IsSecret, SecretRequirement=s.SecretRequirement, Count=1
+            Name = s.Name,
+            Rarity = s.Rarity,
+            Value = s.Value,
+            Emoji = s.Emoji,
+            Slot = s.Slot,
+            SerialNumber = s.SerialNumber,
+            PassiveDescription = s.PassiveDescription,
+            Passives = new Dictionary<SerialStat, double>(s.Passives),
+            IsSecret = s.IsSecret,
+            SecretRequirement = s.SecretRequirement,
+            Count = 1
         };
 
-        private static Item ClonePlain(Item i) => new Item { Name=i.Name, Rarity=i.Rarity, Value=i.Value, Emoji=i.Emoji, Slot=i.Slot, Count=1 };
+        private static Item ClonePlain(Item i) => new Item {
+            Name = i.Name,
+            Rarity = i.Rarity,
+            Value = i.Value,
+            Emoji = i.Emoji,
+            Slot = i.Slot,
+            Count = 1
+        };
 
         public (int cost, int nextGps) GetAutoCollectorInfo() => ((int)(50 * Math.Pow(1.5, _state.AutoCollectorLevel)), _state.GoldPerSecond + 1);
         public (int cost, double nextMult) GetMerchantSkillInfo() => ((int)(200 * Math.Pow(2.0, _state.MerchantSkillLevel)), Math.Round(SellMultiplier + 0.2, 1));
@@ -430,4 +452,12 @@ namespace LootGame.Services
 
         public List<string> CheckAchievements() {
             var newlyUnlocked = new List<string>();
-            void Unlock(string id) { if (!_state.UnlockedAchievements.ContainsKey(id)) { _state.UnlockedAchievements[id
+            void Unlock(string id) { if (!_state.UnlockedAchievements.ContainsKey(id)) { _state.UnlockedAchievements[id] = DateTime.UtcNow; newlyUnlocked.Add(id); } }
+            if (_state.ChestsOpened >= 1) Unlock("first_chest"); if (_state.ChestsOpened >= 100) Unlock("chestaholic_100");
+            if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Rare)) Unlock("first_rare"); if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Epic)) Unlock("first_epic");
+            if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Legendary)) Unlock("first_legendary"); if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Mythic)) Unlock("first_mythic");
+            if (_state.Gold >= 10000) Unlock("hoarder_10k"); if (_state.Gold >= 1000000) Unlock("rich_1m");
+            if (newlyUnlocked.Count > 0) Save(); return newlyUnlocked;
+        }
+    }
+}
