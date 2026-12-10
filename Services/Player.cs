@@ -41,7 +41,6 @@ namespace LootGame.Services
 
         public int SoulShards => _state.SoulShards;
         public int Rebirths => _state.Rebirths;
-        // REMOVED: PrestigeMultiplier (Shards are now currency only)
         public int RebirthThreshold => 1_000_000;
         public int PendingSoulShards => (int)Math.Sqrt(Math.Max(0, _state.TotalGoldEarned) / RebirthThreshold);
         public bool SerialCompletionRewardClaimed => _state.SerialCompletionRewardClaimed;
@@ -50,10 +49,13 @@ namespace LootGame.Services
         public DateTime ShopRefreshTime => _state.ShopRefreshTime;
 
         private (int gps, double sell) GetRarityBonus(Rarity r) {
-            return r switch {
-                Rarity.Common => (2, 0), Rarity.Uncommon => (10, 0), Rarity.Rare => (50, 0.02),
-                Rarity.Epic => (250, 0.05), Rarity.Legendary => (1000, 0.15), Rarity.Mythic => (5000, 0.50), _ => (0, 0)
-            };
+            if (r == Rarity.Common) return (2, 0);
+            if (r == Rarity.Uncommon) return (10, 0);
+            if (r == Rarity.Rare) return (50, 0.02);
+            if (r == Rarity.Epic) return (250, 0.05);
+            if (r == Rarity.Legendary) return (1000, 0.15);
+            if (r == Rarity.Mythic) return (5000, 0.50);
+            return (0, 0);
         }
 
         private (int gps, double sell) GetAchievementBonus() {
@@ -80,7 +82,6 @@ namespace LootGame.Services
                 if (item.PassiveSellBonus > 0) s.Add(SerialStat.Sell, item.PassiveSellBonus);
                 foreach (var kv in item.Passives) s.Add(kv.Key, kv.Value);
             }
-            // Apply permanent shop bonuses
             if (_state.PermanentLuckBonus > 0) s.Add(SerialStat.Luck, _state.PermanentLuckBonus);
             return s;
         }
@@ -94,7 +95,7 @@ namespace LootGame.Services
                 var (achGps, _) = GetAchievementBonus(); b += achGps;
                 var s = ComputeSerialStats();
                 double mult = (1 + s.Gps) * (1 + s.AllEarnings);
-                return (int)(b * mult); // No PrestigeMultiplier
+                return (int)(b * mult);
             }
         }
 
@@ -106,7 +107,7 @@ namespace LootGame.Services
                 var (_, achSell) = GetAchievementBonus(); b += achSell;
                 var s = ComputeSerialStats();
                 double mult = (1 + s.Sell) * (1 + s.AllEarnings);
-                return b * mult; // No PrestigeMultiplier
+                return b * mult;
             }
         }
 
@@ -139,18 +140,12 @@ namespace LootGame.Services
             var stats = ComputeSerialStats();
             var item = _generator.GenerateLoot(_state.CurrentLocation, _state.SerialHunterLevel, _state.ObtainedSerialNumbers, stats);
             
-            // NEW: Serial Voucher Logic
             if (_state.SerialVoucherActive) {
                 _state.SerialVoucherActive = false;
                 var available = _generator.SerialItems.Where(s => !_state.ObtainedSerialNumbers.Contains(s.SerialNumber)).ToList();
                 if (available.Any()) {
                     var template = available[_random.Next(available.Count)];
-                    item = new Item {
-                        Name = template.Name, Rarity = template.Rarity, Value = template.Value,
-                        Emoji = template.Emoji, Slot = template.Slot, SerialNumber = template.SerialNumber,
-                        PassiveDescription = template.PassiveDescription,
-                        Passives = new Dictionary<SerialStat, double>(template.Passives), Count = 1
-                    };
+                    item = new Item { Name = template.Name, Rarity = template.Rarity, Value = template.Value, Emoji = template.Emoji, Slot = template.Slot, SerialNumber = template.SerialNumber, PassiveDescription = template.PassiveDescription, Passives = new Dictionary<SerialStat, double>(template.Passives), Count = 1 };
                 }
             }
 
@@ -250,8 +245,8 @@ namespace LootGame.Services
             _state.CurrentLocation = LocationId.Village; _state.UnlockedLocations = new List<LocationId> { LocationId.Village };
             _state.Collection = new Dictionary<string, CollectionEntry>(); _state.UnlockedAchievements = new Dictionary<string, DateTime>();
             _state.ChestHistory = new List<ChestOpenRecord>();
-            // Reset shop/box progress on rebirth for a fresh economy start
             _state.ShopStock = new List<ShopItem>(); _state.PityCounters = new PityCounter(); _state.BoxLimits = new BoxLimits();
+            
             foreach (var serialId in foundSerialIds) {
                 var template = _generator.SerialItems.FirstOrDefault(s => s.SerialNumber == serialId) ?? _generator.SecretItems.FirstOrDefault(s => s.SerialNumber == serialId);
                 if (template != null) _state.Inventory.Add(new Item { Name = template.Name, Rarity = template.Rarity, Value = template.Value, Emoji = template.Emoji, Slot = template.Slot, SerialNumber = template.SerialNumber, PassiveDescription = template.PassiveDescription, PassiveGpsBonus = template.PassiveGpsBonus, PassiveSellBonus = template.PassiveSellBonus, Passives = new Dictionary<SerialStat, double>(template.Passives), IsSecret = template.IsSecret, SecretRequirement = template.SecretRequirement, Count = 1 });
@@ -315,8 +310,37 @@ namespace LootGame.Services
         public void SetAutoSellRarities(List<string> rarities) { _state.AutoSellRarities = rarities ?? new List<string>(); Save(); }
         public void SetAutoOpenEnabled(bool enabled) { _state.IsAutoOpenEnabled = enabled; Save(); }
         public void ResetSerialCollection() { var equippedSerials = _state.EquippedItems.Values.Where(i => i.IsSerial).Select(i => i.SerialNumber).ToList(); _state.ObtainedSerialNumbers.RemoveAll(s => !equippedSerials.Contains(s)); Save(); }
-        public void CheckAndTriggerEvents() { var now = DateTime.UtcNow; if (!string.IsNullOrEmpty(_state.ActiveEvent) && now > _state.EventEndTime) { _state.ActiveEvent = string.Empty; Save(); } if (string.IsNullOrEmpty(_state.ActiveEvent) && (now - _state.LastEventCheck).TotalSeconds > 60) { _state.LastEventCheck = now; if (_eventRandom.Next(100) < 15) { int t = _eventRandom.Next(3); _state.ActiveEvent = t switch { 0 => "Frenzy", 1 => "Lucky", 2 => "Bonanza", _ => "" }; _state.EventEndTime = _state.ActiveEvent switch { "Frenzy" => now.AddSeconds(30), "Lucky" => now.AddSeconds(45), "Bonanza" => now.AddSeconds(45), _ => now }; Save(); } } }
-        public List<string> CheckAchievements() { var newlyUnlocked = new List<string>(); void Unlock(string id) { if (!_state.UnlockedAchievements.ContainsKey(id)) { _state.UnlockedAchievements[id] = DateTime.UtcNow; newlyUnlocked.Add(id); } } if (_state.ChestsOpened >= 1) Unlock("first_chest"); if (_state.ChestsOpened >= 100) Unlock("chestaholic_100"); if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Rare)) Unlock("first_rare"); if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Epic)) Unlock("first_epic"); if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Legendary)) Unlock("first_legendary"); if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Mythic)) Unlock("first_mythic"); if (_state.Gold >= 10000) Unlock("hoarder_10k"); if (_state.Gold >= 1000000) Unlock("rich_1m"); if (newlyUnlocked.Count > 0) Save(); return newlyUnlocked; }
+        
+        public void CheckAndTriggerEvents() { 
+            var now = DateTime.UtcNow; 
+            if (!string.IsNullOrEmpty(_state.ActiveEvent) && now > _state.EventEndTime) { _state.ActiveEvent = string.Empty; Save(); } 
+            if (string.IsNullOrEmpty(_state.ActiveEvent) && (now - _state.LastEventCheck).TotalSeconds > 60) { 
+                _state.LastEventCheck = now; 
+                if (_eventRandom.Next(100) < 15) { 
+                    int t = _eventRandom.Next(3); 
+                    if (t == 0) _state.ActiveEvent = "Frenzy";
+                    else if (t == 1) _state.ActiveEvent = "Lucky";
+                    else if (t == 2) _state.ActiveEvent = "Bonanza";
+                    else _state.ActiveEvent = "";
+                    
+                    if (_state.ActiveEvent == "Frenzy") _state.EventEndTime = now.AddSeconds(30);
+                    else if (_state.ActiveEvent == "Lucky") _state.EventEndTime = now.AddSeconds(45);
+                    else if (_state.ActiveEvent == "Bonanza") _state.EventEndTime = now.AddSeconds(45);
+                    else _state.EventEndTime = now;
+                    Save(); 
+                } 
+            } 
+        }
+
+        public List<string> CheckAchievements() { 
+            var newlyUnlocked = new List<string>(); 
+            void Unlock(string id) { if (!_state.UnlockedAchievements.ContainsKey(id)) { _state.UnlockedAchievements[id] = DateTime.UtcNow; newlyUnlocked.Add(id); } } 
+            if (_state.ChestsOpened >= 1) Unlock("first_chest"); if (_state.ChestsOpened >= 100) Unlock("chestaholic_100"); 
+            if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Rare)) Unlock("first_rare"); if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Epic)) Unlock("first_epic"); 
+            if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Legendary)) Unlock("first_legendary"); if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Mythic)) Unlock("first_mythic"); 
+            if (_state.Gold >= 10000) Unlock("hoarder_10k"); if (_state.Gold >= 1000000) Unlock("rich_1m"); 
+            if (newlyUnlocked.Count > 0) Save(); return newlyUnlocked; 
+        }
 
         // ================= MYSTERY BOX SYSTEM =================
         private void ResetDailyBoxLimitsIfNeeded() {
@@ -328,23 +352,31 @@ namespace LootGame.Services
         }
 
         public (int price, double serialChance, int pityThreshold) GetBoxInfo(string boxType) {
-            return boxType switch {
-                "Ancient" => (50, 0.001, 100),
-                "Royal" => (150, 0.005, 80),
-                "Celestial" => (500, 0.02, 60),
-                "Divine" => (1500, 0.05, 40),
-                "Forbidden" => (5000, 0.15, 20),
-                _ => (0, 0, 0)
-            };
+            if (boxType == "Ancient") return (50, 0.001, 100);
+            if (boxType == "Royal") return (150, 0.005, 80);
+            if (boxType == "Celestial") return (500, 0.02, 60);
+            if (boxType == "Divine") return (1500, 0.05, 40);
+            if (boxType == "Forbidden") return (5000, 0.15, 20);
+            return (0, 0, 0);
         }
 
         public int GetPity(string boxType) {
-            return boxType switch { "Ancient" => _state.PityCounters.Ancient, "Royal" => _state.PityCounters.Royal, "Celestial" => _state.PityCounters.Celestial, "Divine" => _state.PityCounters.Divine, "Forbidden" => _state.PityCounters.Forbidden, _ => 0 };
+            if (boxType == "Ancient") return _state.PityCounters.Ancient;
+            if (boxType == "Royal") return _state.PityCounters.Royal;
+            if (boxType == "Celestial") return _state.PityCounters.Celestial;
+            if (boxType == "Divine") return _state.PityCounters.Divine;
+            if (boxType == "Forbidden") return _state.PityCounters.Forbidden;
+            return 0;
         }
 
         public int GetBoxLimit(string boxType) {
             ResetDailyBoxLimitsIfNeeded();
-            return boxType switch { "Ancient" => _state.BoxLimits.Ancient, "Royal" => _state.BoxLimits.Royal, "Celestial" => _state.BoxLimits.Celestial, "Divine" => _state.BoxLimits.Divine, "Forbidden" => _state.BoxLimits.Forbidden, _ => 0 };
+            if (boxType == "Ancient") return _state.BoxLimits.Ancient;
+            if (boxType == "Royal") return _state.BoxLimits.Royal;
+            if (boxType == "Celestial") return _state.BoxLimits.Celestial;
+            if (boxType == "Divine") return _state.BoxLimits.Divine;
+            if (boxType == "Forbidden") return _state.BoxLimits.Forbidden;
+            return 0;
         }
 
         public (bool canBuy, string error) CanBuyBox(string boxType) {
@@ -359,13 +391,36 @@ namespace LootGame.Services
             if (_state.SoulShards < price) throw new InvalidOperationException("Not enough shards");
             _state.SoulShards -= price;
 
-            int pityBefore = GetPity(boxType);
-            switch (boxType) { case "Ancient": _state.PityCounters.Ancient++; break; case "Royal": _state.PityCounters.Royal++; break; case "Celestial": _state.PityCounters.Celestial++; break; case "Divine": _state.PityCounters.Divine++; break; case "Forbidden": _state.PityCounters.Forbidden++; break; }
-            switch (boxType) { case "Ancient": _state.BoxLimits.Ancient++; break; case "Royal": _state.BoxLimits.Royal++; break; case "Celestial": _state.BoxLimits.Celestial++; break; case "Divine": _state.BoxLimits.Divine++; break; case "Forbidden": _state.BoxLimits.Forbidden++; break; }
+            if (boxType == "Ancient") _state.PityCounters.Ancient++;
+            if (boxType == "Royal") _state.PityCounters.Royal++;
+            if (boxType == "Celestial") _state.PityCounters.Celestial++;
+            if (boxType == "Divine") _state.PityCounters.Divine++;
+            if (boxType == "Forbidden") _state.PityCounters.Forbidden++;
+
+            if (boxType == "Ancient") _state.BoxLimits.Ancient++;
+            if (boxType == "Royal") _state.BoxLimits.Royal++;
+            if (boxType == "Celestial") _state.BoxLimits.Celestial++;
+            if (boxType == "Divine") _state.BoxLimits.Divine++;
+            if (boxType == "Forbidden") _state.BoxLimits.Forbidden++;
 
             bool pityTriggered = false; bool isSerial = false;
-            if (GetPity(boxType) >= pityThreshold) { isSerial = true; pityTriggered = true; switch (boxType) { case "Ancient": _state.PityCounters.Ancient = 0; break; case "Royal": _state.PityCounters.Royal = 0; break; case "Celestial": _state.PityCounters.Celestial = 0; break; case "Divine": _state.PityCounters.Divine = 0; break; case "Forbidden": _state.PityCounters.Forbidden = 0; break; } }
-            else { isSerial = _random.NextDouble() < serialChance; if (isSerial) { switch (boxType) { case "Ancient": _state.PityCounters.Ancient = 0; break; case "Royal": _state.PityCounters.Royal = 0; break; case "Celestial": _state.PityCounters.Celestial = 0; break; case "Divine": _state.PityCounters.Divine = 0; break; case "Forbidden": _state.PityCounters.Forbidden = 0; break; } } }
+            if (GetPity(boxType) >= pityThreshold) { 
+                isSerial = true; pityTriggered = true; 
+                if (boxType == "Ancient") _state.PityCounters.Ancient = 0;
+                if (boxType == "Royal") _state.PityCounters.Royal = 0;
+                if (boxType == "Celestial") _state.PityCounters.Celestial = 0;
+                if (boxType == "Divine") _state.PityCounters.Divine = 0;
+                if (boxType == "Forbidden") _state.PityCounters.Forbidden = 0; 
+            } else { 
+                isSerial = _random.NextDouble() < serialChance; 
+                if (isSerial) {
+                    if (boxType == "Ancient") _state.PityCounters.Ancient = 0;
+                    if (boxType == "Royal") _state.PityCounters.Royal = 0;
+                    if (boxType == "Celestial") _state.PityCounters.Celestial = 0;
+                    if (boxType == "Divine") _state.PityCounters.Divine = 0;
+                    if (boxType == "Forbidden") _state.PityCounters.Forbidden = 0; 
+                } 
+            }
 
             Item item;
             if (isSerial) {
@@ -414,15 +469,13 @@ namespace LootGame.Services
             _state.SoulShards -= item.PriceShards;
             item.Stock--;
 
-            switch (item.Type) {
-                case "gold": _state.Gold += item.Value; _state.TotalGoldEarned += item.Value; break;
-                case "voucher": _state.SerialVoucherActive = true; break;
-                case "permanent":
-                    if (item.Id == "gps_boost") _state.GoldPerSecond += item.Value; // Simplified permanent boost
-                    if (item.Id == "sell_boost") _state.SellMultiplier += item.Value;
-                    if (item.Id == "chest_speed_perm") _state.PermanentChestSpeedBonus += 0.10;
-                    if (item.Id == "luck_perm") _state.PermanentLuckBonus += 0.05;
-                    break;
+            if (item.Type == "gold") { _state.Gold += item.Value; _state.TotalGoldEarned += item.Value; }
+            if (item.Type == "voucher") { _state.SerialVoucherActive = true; }
+            if (item.Type == "permanent") {
+                if (item.Id == "gps_boost") _state.GoldPerSecond += item.Value; 
+                if (item.Id == "sell_boost") _state.SellMultiplier += item.Value;
+                if (item.Id == "chest_speed_perm") _state.PermanentChestSpeedBonus += 0.10;
+                if (item.Id == "luck_perm") _state.PermanentLuckBonus += 0.05;
             }
             Save();
             return (true, $"Purchased {item.Name}!");
