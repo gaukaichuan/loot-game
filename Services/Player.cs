@@ -42,7 +42,22 @@ namespace LootGame.Services
         public int SoulShards => _state.SoulShards;
         public int Rebirths => _state.Rebirths;
         public int RebirthThreshold => 1_000_000;
-        public int PendingSoulShards => (int)Math.Sqrt(Math.Max(0, _state.TotalGoldEarned) / RebirthThreshold);
+        
+        // --- NEW: REWARDING SHARD CALCULATION ---
+        public int PendingSoulShards {
+            get {
+                // Base: 1 Shard for every 500,000 Lifetime Gold earned
+                int baseShards = (int)(_state.TotalGoldEarned / 500000); 
+                
+                // Bonus: 1 Extra Shard for every 1,000,000 Current Gold in wallet
+                int bonusShards = (int)(_state.Gold / 1000000); 
+                
+                int totalPossible = baseShards + bonusShards;
+                return Math.Max(0, totalPossible - _state.SoulShards);
+            }
+        }
+        // ----------------------------------------
+
         public bool SerialCompletionRewardClaimed => _state.SerialCompletionRewardClaimed;
         public int SerialsFound => _state.ObtainedSerialNumbers.Count;
         public int TotalSerials => _generator.SerialItems.Count + _generator.SecretItems.Count;
@@ -229,8 +244,8 @@ namespace LootGame.Services
         }
 
         public (bool canRebirth, int shardsToGain) GetRebirthInfo() {
-            int pending = PendingSoulShards - _state.SoulShards;
-            return (_state.TotalGoldEarned >= RebirthThreshold && pending > 0, Math.Max(0, pending));
+            int pending = PendingSoulShards;
+            return (_state.TotalGoldEarned >= RebirthThreshold && pending > 0, pending);
         }
 
         public bool Rebirth() {
