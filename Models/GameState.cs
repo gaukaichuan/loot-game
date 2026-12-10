@@ -10,6 +10,36 @@ namespace LootGame.Models
         public int Count { get; set; }
     }
 
+    public class ShopItem
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Description { get; set; } = "";
+        public int PriceShards { get; set; }
+        public int Stock { get; set; }
+        public int MaxStock { get; set; }
+        public string Type { get; set; } = ""; // "booster", "voucher", "cosmetic", "serial"
+        public int Value { get; set; } = 0; // for boosters: multiplier amount
+    }
+
+    public class PityCounter
+    {
+        public int Ancient { get; set; }
+        public int Royal { get; set; }
+        public int Celestial { get; set; }
+        public int Divine { get; set; }
+        public int Forbidden { get; set; }
+    }
+
+    public class BoxLimits
+    {
+        public int Ancient { get; set; }
+        public int Royal { get; set; }
+        public int Celestial { get; set; }
+        public int Divine { get; set; }
+        public int Forbidden { get; set; }
+    }
+
     public class GameState
     {
         public int Gold { get; set; } = 100;
@@ -25,11 +55,7 @@ namespace LootGame.Models
 
         public List<string> AutoSellRarities { get; set; } = new List<string>();
         public List<string> ObtainedSerialNumbers { get; set; } = new List<string>();
-        
-        // NEW: Serial discovery history (serialNumber -> discovery date)
         public Dictionary<string, DateTime> SerialDiscoveryHistory { get; set; } = new Dictionary<string, DateTime>();
-        
-        // NEW: Completion reward flag
         public bool SerialCompletionRewardClaimed { get; set; } = false;
 
         public DateTime LastTick { get; set; } = DateTime.UtcNow;
@@ -44,7 +70,6 @@ namespace LootGame.Models
         public int TotalItemsSold { get; set; }
         public double TimePlayedSeconds { get; set; }
 
-        // NEW: Chest opening history (last 50)
         public List<ChestOpenRecord> ChestHistory { get; set; } = new List<ChestOpenRecord>();
 
         public LocationId CurrentLocation { get; set; } = LocationId.Village;
@@ -55,8 +80,17 @@ namespace LootGame.Models
         public List<Item> Inventory { get; set; } = new List<Item>();
         public Dictionary<string, Item> EquippedItems { get; set; } = new Dictionary<string, Item>();
 
-        // Prestige
+        // PRESTIGE (now currency-only, no passive bonus)
         public int SoulShards { get; set; } = 0;
         public int Rebirths { get; set; } = 0;
+
+        // SHOP
+        public List<ShopItem> ShopStock { get; set; } = new List<ShopItem>();
+        public DateTime ShopRefreshTime { get; set; } = DateTime.UtcNow.AddHours(24);
+
+        // MYSTERY BOXES
+        public PityCounter PityCounters { get; set; } = new PityCounter();
+        public BoxLimits BoxLimits { get; set; } = new BoxLimits();
+        public DateTime BoxLimitResetTime { get; set; } = DateTime.UtcNow.AddDays(1);
     }
 }
