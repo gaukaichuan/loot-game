@@ -12,6 +12,7 @@ namespace LootGame.Services
         private GameState _state;
         private DateTime _sessionStart = DateTime.UtcNow;
         private readonly Random _eventRandom = new Random();
+        private readonly Random _random = new Random();
 
         public Player(Database db, LootGenerator generator)
         {
@@ -45,7 +46,7 @@ namespace LootGame.Services
         public int PendingSoulShards => (int)Math.Sqrt(Math.Max(0, _state.TotalGoldEarned) / RebirthThreshold);
         public bool SerialCompletionRewardClaimed => _state.SerialCompletionRewardClaimed;
         public int SerialsFound => _state.ObtainedSerialNumbers.Count;
-        public int TotalSerials => _generator.SerialItems.Count;
+        public int TotalSerials => _generator.SerialItems.Count + _generator.SecretItems.Count;
 
         private (int gps, double sell) GetRarityBonus(Rarity r) {
             return r switch {
@@ -71,15 +72,30 @@ namespace LootGame.Services
             return (gps, sell);
         }
 
+        // NEW: Aggregate equipped serial stats with soft caps
+        public SerialStats ComputeSerialStats()
+        {
+            var s = new SerialStats();
+            foreach (var item in _state.EquippedItems.Values)
+            {
+                if (!item.IsSerial) continue;
+                if (item.PassiveGpsBonus > 0) s.Add(SerialStat.Gps, item.PassiveGpsBonus);
+                if (item.PassiveSellBonus > 0) s.Add(SerialStat.Sell, item.PassiveSellBonus);
+                foreach (var kv in item.Passives) s.Add(kv.Key, kv.Value);
+            }
+            return s;
+        }
+
         public int GoldPerSecond {
             get {
                 int b = _state.GoldPerSecond;
                 if (_state.EquippedItems.ContainsKey("Armor")) b += 5;
                 if (_state.EquippedItems.ContainsKey("Artifact")) b = (int)(b * 1.10);
                 foreach (var item in _state.EquippedItems.Values) { var (gps, _) = GetRarityBonus(item.Rarity); b += gps; }
-                b += (int)GetTotalSerialGpsBonus();
                 var (achGps, _) = GetAchievementBonus(); b += achGps;
-                return (int)(b * PrestigeMultiplier);
+                var s = ComputeSerialStats();
+                double mult = (1 + s.Gps) * (1 + s.AllEarnings);
+                return (int)(b * mult * PrestigeMultiplier);
             }
         }
 
@@ -88,9 +104,10 @@ namespace LootGame.Services
                 double b = _state.SellMultiplier;
                 if (_state.EquippedItems.ContainsKey("Weapon")) b += 0.5;
                 foreach (var item in _state.EquippedItems.Values) { var (_, sell) = GetRarityBonus(item.Rarity); b += sell; }
-                b += GetTotalSerialSellBonus();
                 var (_, achSell) = GetAchievementBonus(); b += achSell;
-                return b * PrestigeMultiplier;
+                var s = ComputeSerialStats();
+                double mult = (1 + s.Sell) * (1 + s.AllEarnings);
+                return b * mult * PrestigeMultiplier;
             }
         }
 
@@ -115,18 +132,25 @@ namespace LootGame.Services
         public bool UnlockLocation(LocationId locId) { UpdatePassiveGold(); if (!CanUnlock(locId)) return false; var loc = Locations.All.First(l => l.Id == locId); _state.Gold -= loc.UnlockCost; _state.UnlockedLocations.Add(locId); _state.CurrentLocation = locId; Save(); return true; }
         public void SetCurrentLocation(LocationId locId) { if (_state.UnlockedLocations.Contains(locId)) { _state.CurrentLocation = locId; Save(); } }
 
-        public Item OpenChest() { 
-            int cost = 50; UpdatePassiveGold(); 
-            if (_state.Gold < cost) throw new InvalidOperationException("Not enough gold"); 
-            _state.Gold -= cost; _state.ChestsOpened++; 
-            var item = _generator.GenerateLoot(_state.CurrentLocation, _state.SerialHunterLevel, _state.ObtainedSerialNumbers); 
-            AddItem(item); 
+        public Item OpenChest() {
+            int cost = 50; UpdatePassiveGold();
+            if (_state.Gold < cost) throw new InvalidOperationException("Not enough gold");
+            _state.Gold -= cost; _state.ChestsOpened++;
+            var stats = ComputeSerialStats();
+            var item = _generator.GenerateLoot(_state.CurrentLocation, _state.SerialHunterLevel, _state.ObtainedSerialNumbers, stats);
+            AddItem(item);
             RecordChestOpening(item);
-            CheckAchievements(); 
-            return item; 
+            // Double loot
+            if (!item.IsSerial && _random.NextDouble() < stats.DoubleLoot) AddItem(ClonePlain(item));
+            // Bonus chest
+            if (_random.NextDouble() < stats.BonusChest) {
+                var extra = _generator.GenerateLoot(_state.CurrentLocation, _state.SerialHunterLevel, _state.ObtainedSerialNumbers, stats);
+                AddItem(extra);
+            }
+            CheckAchievements();
+            return item;
         }
 
-        // NEW: Record chest opening in history
         private void RecordChestOpening(Item item) {
             var record = new ChestOpenRecord {
                 OpenedAt = DateTime.UtcNow,
@@ -143,13 +167,16 @@ namespace LootGame.Services
 
         public void ProcessAutoOpen(LootGenerator generator) {
             if (_state.AutoOpenLevel <= 0 || !_state.IsAutoOpenEnabled) return;
-            var now = DateTime.UtcNow; int interval = Math.Max(1, 5 - (_state.AutoOpenLevel - 1));
+            var now = DateTime.UtcNow;
+            int interval = Math.Max(1, 5 - (_state.AutoOpenLevel - 1));
+            var stats = ComputeSerialStats();
+            interval = Math.Max(1, (int)(interval * (1 - stats.ChestSpeed)));
             if (_state.EquippedItems.ContainsKey("Accessory")) interval = Math.Max(1, interval - 1);
             if ((now - _state.LastAutoOpen).TotalSeconds >= interval) {
                 bool isFree = _state.ActiveEvent == "Lucky"; int cost = isFree ? 0 : 50;
                 if (_state.Gold >= cost) {
                     _state.Gold -= cost; _state.ChestsOpened++;
-                    var item = generator.GenerateLoot(_state.CurrentLocation, _state.SerialHunterLevel, _state.ObtainedSerialNumbers);
+                    var item = generator.GenerateLoot(_state.CurrentLocation, _state.SerialHunterLevel, _state.ObtainedSerialNumbers, stats);
                     if (_state.ActiveEvent == "Frenzy") item.Value *= 2;
                     AddItem(item);
                     RecordChestOpening(item);
@@ -162,7 +189,6 @@ namespace LootGame.Services
         public void AddItem(Item item) {
             if (item.IsSerial && !_state.ObtainedSerialNumbers.Contains(item.SerialNumber)) {
                 _state.ObtainedSerialNumbers.Add(item.SerialNumber);
-                // NEW: Record discovery time
                 if (!_state.SerialDiscoveryHistory.ContainsKey(item.SerialNumber)) {
                     _state.SerialDiscoveryHistory[item.SerialNumber] = DateTime.UtcNow;
                 }
@@ -172,7 +198,6 @@ namespace LootGame.Services
                 _state.Gold += value; _state.TotalGoldEarned += value; _state.TotalItemsSold++;
                 RecordCollection(item); Save(); return;
             }
-            
             if (!item.IsSerial) {
                 var existing = _state.Inventory.FirstOrDefault(i => i.Name == item.Name && i.Rarity == item.Rarity && !i.IsSerial);
                 if (existing != null) {
@@ -180,7 +205,6 @@ namespace LootGame.Services
                     RecordCollection(item); Save(); return;
                 }
             }
-            
             _state.Inventory.Add(item); RecordCollection(item); Save();
         }
 
@@ -193,30 +217,30 @@ namespace LootGame.Services
 
         public Item? EquipItem(int index) { UpdatePassiveGold(); if (index < 0 || index >= _state.Inventory.Count) return null; var item = _state.Inventory[index]; if (item.Slot == "None") return null; if (_state.EquippedItems.ContainsKey(item.Slot)) _state.Inventory.Add(_state.EquippedItems[item.Slot]); _state.EquippedItems[item.Slot] = item; _state.Inventory.RemoveAt(index); Save(); return item; }
         public Item? UnequipItem(string slot) { UpdatePassiveGold(); if (!_state.EquippedItems.ContainsKey(slot)) return null; var item = _state.EquippedItems[slot]; _state.Inventory.Add(item); _state.EquippedItems.Remove(slot); Save(); return item; }
-        
-        public Item? SellItem(int index) { 
-            UpdatePassiveGold(); 
-            if (index < 0 || index >= _state.Inventory.Count) return null; 
-            var item = _state.Inventory[index]; 
+
+        public Item? SellItem(int index) {
+            UpdatePassiveGold();
+            if (index < 0 || index >= _state.Inventory.Count) return null;
+            var item = _state.Inventory[index];
             if (item.IsSerial) return null;
             item.Count--;
             int value = (int)(item.Value * SellMultiplier);
             _state.Gold += value; _state.TotalGoldEarned += value; _state.TotalItemsSold++;
             if (item.Count <= 0) _state.Inventory.RemoveAt(index);
-            Save(); 
-            return item; 
+            Save();
+            return item;
         }
 
-        public int SellAll() { 
-            UpdatePassiveGold(); 
+        public int SellAll() {
+            UpdatePassiveGold();
             var itemsToSell = _state.Inventory.Where(i => !i.IsSerial).ToList();
             var serialsToKeep = _state.Inventory.Where(i => i.IsSerial).ToList();
-            int total = (int)(itemsToSell.Sum(i => i.Value * i.Count) * SellMultiplier); 
-            _state.TotalItemsSold += itemsToSell.Sum(i => i.Count); 
-            _state.Inventory.Clear(); 
-            _state.Inventory.AddRange(serialsToKeep); 
-            _state.Gold += total; _state.TotalGoldEarned += total; Save(); 
-            return total; 
+            int total = (int)(itemsToSell.Sum(i => i.Value * i.Count) * SellMultiplier);
+            _state.TotalItemsSold += itemsToSell.Sum(i => i.Count);
+            _state.Inventory.Clear();
+            _state.Inventory.AddRange(serialsToKeep);
+            _state.Gold += total; _state.TotalGoldEarned += total; Save();
+            return total;
         }
 
         public int SellAllOfRarity(Rarity rarity) {
@@ -251,13 +275,15 @@ namespace LootGame.Services
             _state.UnlockedAchievements = new Dictionary<string, DateTime>();
             _state.ChestHistory = new List<ChestOpenRecord>();
             foreach (var serialId in foundSerialIds) {
-                var template = _generator.SerialItems.FirstOrDefault(s => s.SerialNumber == serialId);
+                var template = _generator.SerialItems.FirstOrDefault(s => s.SerialNumber == serialId)
+                            ?? _generator.SecretItems.FirstOrDefault(s => s.SerialNumber == serialId);
                 if (template != null) {
                     _state.Inventory.Add(new Item {
                         Name = template.Name, Rarity = template.Rarity, Value = template.Value,
                         Emoji = template.Emoji, Slot = template.Slot, SerialNumber = template.SerialNumber,
                         PassiveDescription = template.PassiveDescription, PassiveGpsBonus = template.PassiveGpsBonus,
-                        PassiveSellBonus = template.PassiveSellBonus, Count = 1
+                        PassiveSellBonus = template.PassiveSellBonus, Passives = new Dictionary<SerialStat, double>(template.Passives),
+                        IsSecret = template.IsSecret, SecretRequirement = template.SecretRequirement, Count = 1
                     });
                 }
             }
@@ -266,7 +292,7 @@ namespace LootGame.Services
         }
 
         public void RecoverSerials(LootGenerator generator) {
-            foreach (var template in generator.SerialItems) {
+            foreach (var template in generator.SerialItems.Concat(generator.SecretItems)) {
                 if (!_state.ObtainedSerialNumbers.Contains(template.SerialNumber)) {
                     _state.ObtainedSerialNumbers.Add(template.SerialNumber);
                     if (!_state.SerialDiscoveryHistory.ContainsKey(template.SerialNumber)) {
@@ -280,7 +306,8 @@ namespace LootGame.Services
                         Name = template.Name, Rarity = template.Rarity, Value = template.Value,
                         Emoji = template.Emoji, Slot = template.Slot, SerialNumber = template.SerialNumber,
                         PassiveDescription = template.PassiveDescription, PassiveGpsBonus = template.PassiveGpsBonus,
-                        PassiveSellBonus = template.PassiveSellBonus, Count = 1
+                        PassiveSellBonus = template.PassiveSellBonus, Passives = new Dictionary<SerialStat, double>(template.Passives),
+                        IsSecret = template.IsSecret, SecretRequirement = template.SecretRequirement, Count = 1
                     });
                 }
             }
@@ -310,23 +337,18 @@ namespace LootGame.Services
             Save();
         }
 
-        // NEW: Get serial discovery history
         public Dictionary<string, DateTime> GetSerialHistory() {
             return new Dictionary<string, DateTime>(_state.SerialDiscoveryHistory);
         }
 
-        // NEW: Check if all serials collected and reward not claimed
         public (bool canClaim, int rewardGold, int rewardShards) GetSerialCompletionInfo() {
-            bool allCollected = _state.ObtainedSerialNumbers.Count >= _generator.SerialItems.Count;
+            bool allCollected = _state.ObtainedSerialNumbers.Count >= (_generator.SerialItems.Count + _generator.SecretItems.Count);
             if (allCollected && !_state.SerialCompletionRewardClaimed) {
-                int rewardGold = 1_000_000;
-                int rewardShards = 5;
-                return (true, rewardGold, rewardShards);
+                return (true, 1_000_000, 5);
             }
             return (false, 0, 0);
         }
 
-        // NEW: Claim the completion reward
         public bool ClaimSerialCompletionReward() {
             var (canClaim, rewardGold, rewardShards) = GetSerialCompletionInfo();
             if (!canClaim) return false;
@@ -338,10 +360,42 @@ namespace LootGame.Services
             return true;
         }
 
-        // NEW: Get chest opening history
         public List<ChestOpenRecord> GetChestHistory() {
             return _state.ChestHistory.Take(50).ToList();
         }
+
+        // NEW: Check and unlock secret items
+        public List<Item> CheckSecretUnlocks() {
+            var unlocked = new List<Item>();
+            foreach (var sec in _generator.SecretItems) {
+                if (_state.ObtainedSerialNumbers.Contains(sec.SerialNumber)) continue;
+                bool met = sec.SerialNumber switch {
+                    "SER-0121" => _state.ChestsOpened >= 100000,
+                    "SER-0122" => _state.TotalGoldEarned >= 1_000_000_000,
+                    "SER-0123" => _state.Rebirths >= 100,
+                    "SER-0124" => _state.ObtainedSerialNumbers.Count >= 777,
+                    "SER-0125" => _state.ChestsOpened >= 1_000_000,
+                    _ => false
+                };
+                if (met) {
+                    _state.ObtainedSerialNumbers.Add(sec.SerialNumber);
+                    _state.SerialDiscoveryHistory[sec.SerialNumber] = DateTime.UtcNow;
+                    _state.Inventory.Add(Clone(sec));
+                    unlocked.Add(sec);
+                }
+            }
+            if (unlocked.Count > 0) Save();
+            return unlocked;
+        }
+
+        private static Item Clone(Item s) => new Item {
+            Name=s.Name, Rarity=s.Rarity, Value=s.Value, Emoji=s.Emoji, Slot=s.Slot,
+            SerialNumber=s.SerialNumber, PassiveDescription=s.PassiveDescription,
+            Passives=new Dictionary<SerialStat, double>(s.Passives),
+            IsSecret=s.IsSecret, SecretRequirement=s.SecretRequirement, Count=1
+        };
+
+        private static Item ClonePlain(Item i) => new Item { Name=i.Name, Rarity=i.Rarity, Value=i.Value, Emoji=i.Emoji, Slot=i.Slot, Count=1 };
 
         public (int cost, int nextGps) GetAutoCollectorInfo() => ((int)(50 * Math.Pow(1.5, _state.AutoCollectorLevel)), _state.GoldPerSecond + 1);
         public (int cost, double nextMult) GetMerchantSkillInfo() => ((int)(200 * Math.Pow(2.0, _state.MerchantSkillLevel)), Math.Round(SellMultiplier + 0.2, 1));
@@ -376,12 +430,4 @@ namespace LootGame.Services
 
         public List<string> CheckAchievements() {
             var newlyUnlocked = new List<string>();
-            void Unlock(string id) { if (!_state.UnlockedAchievements.ContainsKey(id)) { _state.UnlockedAchievements[id] = DateTime.UtcNow; newlyUnlocked.Add(id); } }
-            if (_state.ChestsOpened >= 1) Unlock("first_chest"); if (_state.ChestsOpened >= 100) Unlock("chestaholic_100");
-            if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Rare)) Unlock("first_rare"); if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Epic)) Unlock("first_epic");
-            if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Legendary)) Unlock("first_legendary"); if (_state.Collection.Any(c => c.Value.Rarity == Rarity.Mythic)) Unlock("first_mythic");
-            if (_state.Gold >= 10000) Unlock("hoarder_10k"); if (_state.Gold >= 1000000) Unlock("rich_1m");
-            if (newlyUnlocked.Count > 0) Save(); return newlyUnlocked;
-        }
-    }
-}
+            void Unlock(string id) { if (!_state.UnlockedAchievements.ContainsKey(id)) { _state.UnlockedAchievements[id
