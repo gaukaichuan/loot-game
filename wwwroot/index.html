@@ -380,7 +380,7 @@ let serialHistory = {}; let chestHistory = [];
 let inventorySort = 'rarity'; let inventoryFilter = 'all';
 let serialStats = {};
 
-// NEW: Shop & Box Cache Variables (Fixes the 5-second flicker)
+// Cache Variables
 let shopDataCache = null;
 let boxInfoCache = {};
 let shopNextRefreshTs = 0;
@@ -410,7 +410,7 @@ document.querySelectorAll('.tab').forEach(t => { t.onclick = () => { document.qu
 async function refreshTab(){ 
   if (currentTab === 'inventory') await fetchInventory(); 
   else if (currentTab === 'serials') await fetchSerialCollection(); 
-  // REMOVED SHOP FROM AUTO-REFRESH TO PREVENT FLICKER
+  else if (currentTab === 'shop') await fetchShop(); 
   else if (currentTab === 'history') await fetchHistory(); 
   else if (currentTab === 'prestige') await fetchPrestige(); 
   else if (currentTab === 'market') await fetchMarket(); 
@@ -552,44 +552,54 @@ async function purgeSerials() { if(confirm("⚠️ WARNING: This will remove ALL
 async function recoverSerials() { if(confirm("This will add ALL missing Serial items to your inventory. Are you sure?")) { const d = await (await fetch('/api/recover-serials',{method:'POST'})).json(); toast(d.message, true); serialHistory = {}; tick(); refreshTab(); } }
 async function claimSerialReward() { const d = await (await fetch('/api/claim-serial-reward',{method:'POST'})).json(); if(d.error) { toast(d.error, false); return; } toast(d.message, true, true); tick(); }
 
-// ================= NEW: OPTIMIZED SHOP & BOX FUNCTIONS =================
+// ================= FIXED SHOP & BOX FUNCTIONS =================
 
 async function fetchShop() {
-    // Fetch shop items + all box info in parallel (one burst, cached afterwards)
-    const [shopRes, ...boxRes] = await Promise.all([
-        fetch('/api/shop').then(r => r.json()),
-        ...['Ancient','Royal','Celestial','Divine','Forbidden'].map(b =>
-            fetch(`/api/box-info?boxType=${b}`).then(r => r.json()).then(info => ({box: b, info})))
-    ]);
+    try {
+        // 1. Fetch Shop Items
+        const shopRes = await fetch('/api/shop');
+        if (!shopRes.ok) throw new Error("Shop API failed");
+        const shopData = await shopRes.json();
+        
+        shopDataCache = shopData;
+        shopNextRefreshTs = Date.now() + (shopData.refreshIn || 0) * 1000;
+        document.getElementById('shopShards').textContent = playerSoulShards;
 
-    shopDataCache = shopRes;
-    boxInfoCache = {};
-    boxRes.forEach(x => boxInfoCache[x.box] = x.info);
+        // Render Shop Items
+        const list = document.getElementById('shopItemList');
+        list.innerHTML = '';
+        (shopData.items || []).forEach(item => {
+            const div = document.createElement('div'); div.className = 'shop-item';
+            div.innerHTML = `<h4>${item.name}</h4><p>${item.description}</p><p class="price-tag">${item.priceShards} 💎</p><p class="stock-tag">Stock: ${item.stock}/${item.maxStock}</p><button class="btn-shop" onclick="buyShopItem('${item.id}')" ${item.stock === 0 ? 'disabled' : ''}>${item.stock === 0 ? 'Sold Out' : 'Buy'}</button>`;
+            list.appendChild(div);
+        });
 
-    // Store when the shop will refresh (for the countdown)
-    shopNextRefreshTs = Date.now() + (shopRes.refreshIn || 0) * 1000;
+        // 2. Fetch Boxes individually (safer than Promise.all)
+        const boxList = document.getElementById('boxList');
+        boxList.innerHTML = '';
+        const boxes = ['Ancient','Royal','Celestial','Divine','Forbidden'];
+        
+        for (const box of boxes) {
+            try {
+                const res = await fetch(`/api/box-info?boxType=${box}`);
+                if (!res.ok) { 
+                    console.error(`Failed to fetch ${box} box (Status: ${res.status})`); 
+                    continue; 
+                }
+                const info = await res.json();
+                boxInfoCache[box] = info;
 
-    document.getElementById('shopShards').textContent = playerSoulShards;
-
-    // Render shop items
-    const list = document.getElementById('shopItemList');
-    list.innerHTML = '';
-    (shopRes.items || []).forEach(item => {
-        const div = document.createElement('div'); div.className = 'shop-item';
-        div.innerHTML = `<h4>${item.name}</h4><p>${item.description}</p><p class="price-tag">${item.priceShards} 💎</p><p class="stock-tag">Stock: ${item.stock}/${item.maxStock}</p><button class="btn-shop" onclick="buyShopItem('${item.id}')" ${item.stock === 0 ? 'disabled' : ''}>${item.stock === 0 ? 'Sold Out' : 'Buy'}</button>`;
-        list.appendChild(div);
-    });
-
-    // Render boxes
-    const boxList = document.getElementById('boxList'); boxList.innerHTML = '';
-    ['Ancient','Royal','Celestial','Divine','Forbidden'].forEach(box => {
-        const info = boxInfoCache[box]; if (!info) return;
-        const div = document.createElement('div'); div.className = 'box-item';
-        div.innerHTML = `<h4>${box} Box</h4><p class="price-tag">${info.price} 💎</p><p style="color:#40c057;">Serial Chance: ${info.serialChance.toFixed(2)}%</p><p class="pity-tag">Pity: ${info.currentPity}/${info.pityThreshold}</p><p style="color:#777;">Daily: ${info.dailyLimit}/10</p><button class="btn-box" onclick="openBox('${box}')" ${info.dailyLimit >= 10 ? 'disabled' : ''}>${info.dailyLimit >= 10 ? 'Limit Reached' : 'Open'}</button>`;
-        boxList.appendChild(div);
-    });
-
-    startShopTimer();
+                const div = document.createElement('div'); div.className = 'box-item';
+                div.innerHTML = `<h4>${box} Box</h4><p class="price-tag">${info.price} 💎</p><p style="color:#40c057;">Serial Chance: ${info.serialChance.toFixed(2)}%</p><p class="pity-tag">Pity: ${info.currentPity}/${info.pityThreshold}</p><p style="color:#777;">Daily: ${info.dailyLimit}/10</p><button class="btn-box" onclick="openBox('${box}')" ${info.dailyLimit >= 10 ? 'disabled' : ''}>${info.dailyLimit >= 10 ? 'Limit Reached' : 'Open'}</button>`;
+                boxList.appendChild(div);
+            } catch (e) {
+                console.error(`Error loading ${box} box:`, e);
+            }
+        }
+        startShopTimer();
+    } catch (e) {
+        console.error("Critical error in fetchShop:", e);
+    }
 }
 
 function startShopTimer() {
@@ -599,7 +609,7 @@ function startShopTimer() {
         if (currentTab !== 'shop') return;
         const remaining = Math.max(0, Math.floor((shopNextRefreshTs - Date.now()) / 1000));
         document.getElementById('shopRefreshTimer').textContent = fmtTime(remaining);
-        if (remaining <= 0) { shopNextRefreshTs = Date.now() + 24*3600*1000; fetchShop(); } // auto-refresh when expired
+        if (remaining <= 0) { shopNextRefreshTs = Date.now() + 24*3600*1000; fetchShop(); } 
     }, 1000);
 }
 
