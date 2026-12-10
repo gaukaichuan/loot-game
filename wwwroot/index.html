@@ -380,6 +380,12 @@ let serialHistory = {}; let chestHistory = [];
 let inventorySort = 'rarity'; let inventoryFilter = 'all';
 let serialStats = {};
 
+// NEW: Shop & Box Cache Variables (Fixes the 5-second flicker)
+let shopDataCache = null;
+let boxInfoCache = {};
+let shopNextRefreshTs = 0;
+let shopTimerRunning = false;
+
 const ICON_MAP = { "Rusty Dagger":"🗡️","Wooden Shield":"🪵","Torn Cloak":"🧥","Stale Bread":"🍞","Copper Coin":"🪙", "Iron Sword":"⚔️","Leather Armor":"🦺","Silver Ring":"💍","Health Potion":"🧪","Wolf Pelt":"🐺", "Steel Longsword":"🤺","Mithril Helm":"⛑️","Ruby Amulet":"📿","Elven Bow":"🏹","Magic Scroll":"📜", "Enchanted Staff":"🪄","Dragon Scale Mail":"🐲","Phoenix Feather":"🪶","Void Crystal":"🔮","Soul Gem":"💠", "Excalibur":"👑⚔️","Crown of Kings":"🤴","Aegis of Light":"✨","Thunder God's Hammer":"⚡🔨","Immortal's Heart":"💖", "Echo of the Ancients":"👻","Tear of the Cosmos":"🌠","Fragment of the Void":"🌑","Chronos Shard":"⌛","Godslayer Blade":"☠️🗡️", "Rusty Iron Sword":"🪝","Wooden Guardian Shield":"🛡️","Silver Fang Dagger":"🦷","Emerald Ring":"💚","Frostbite Staff":"❄️🪄", "Dragon Scale Armor":"🐉🛡️","Void Crystal Blade":"🌌🗡️","King's Excalibur":"👑⚔️","Crown of Eternity":"♾️👑", "Infernal Demonblade":"😈🗡️","Celestial Orb":"🌟🔮","Golden Treasure Compass":"🧭✨","Chronos Pocket Watch":"🕰️", "Ancient Dragon Egg":"🥚🔥","Forbidden Spellbook":"📕🔒","Wings of Rebirth":"🦅✨","Shadow King's Skull":"💀👑", "Dragon Emperor's Crown":"🐲👑","Infinity Heart":"♾️❤️‍🔥", "Golden Pharaoh Crown":"👑","Dragon King's Heart":"❤️‍🔥","Eternal Fortune Coin":"🪙","Celestial Treasure Map":"🗺️","Royal Merchant Ring":"💍","Ancient King's Scepter":"🔱","Emerald Dragon Scale":"🐉","Golden Hourglass":"⌛","Imperial Treasure Key":"🗝️","Titan's Golden Hammer":"🔨","Crystal Fortune Ball":"🔮","Royal Treasure Compass":"🧭","Angel's Golden Halo":"😇","Midnight Diamond":"💎","Dragon Emperor Medal":"🎖️","Sacred Treasure Scroll":"📜","Golden Griffin Statue":"🦅","Eternal King's Crown":"👑","Divine Treasure Orb":"🌐","Starfall Pendant":"🌠","Moonlight Amulet":"🌙","Soulbound Grimoire":"📖","Infinity Gem":"💠","Arcane Spellbook":"🪄","Astral Dragon Eye":"👁️","Timekeeper's Watch":"⏰","Forbidden Magic Wand":"✨","Cosmic Energy Core":"☄️","Shadow Phoenix Wing":"🪽","Eternal Flame Crystal":"🔥","Nebula Crown":"🌌","Frozen Soul Stone":"❄️","Celestial Dragon Orb":"🐲","Dimension Shard":"🌀","Witch's Lucky Cauldron":"🧙","Universe Fragment":"🌠","Chaos Magic Stone":"🎲","Godslayer Relic":"⚔️","Lost Atlantis Trident":"🔱","Mummy's Golden Scarab":"🪲","Ancient Pyramid Idol":"🗿","Cursed Treasure Skull":"💀","Forgotten King's Ring":"💍","Sunken Treasure Pearl":"🦪","Ancient Dragon Fossil":"🦴","Lost Civilization Tablet":"🪨","Temple Guardian Mask":"🎭","Sacred Golden Lotus":"🪷","Tomb of Eternal Wisdom":"⚰️","Abyssal Treasure Anchor":"⚓","Ancient War Drum":"🥁","Forgotten Treasure Chest":"🧰","Serpent King's Fang":"🐍","Eternal Sandstone":"🏜️","Atlantis Crown Jewel":"👑","Guardian of Time Statue":"🗽","Lost Empire Coin":"🪙","Ancient World Key":"🗝️","Quantum Treasure Chip":"🔌","Cybernetic Fortune Core":"🤖","Holographic Crown":"👓","AI Merchant Processor":"🧠","Nano Gold Generator":"⚙️","Quantum Hourglass":"⏳","Galactic Treasure Scanner":"📡","Plasma Diamond":"💎","Digital Fortune Cube":"🎲","Cyber Dragon Core":"🐉","Neural Luck Engine":"🧬","Hyperdrive Battery":"🔋","Infinity Processor":"💾","Stellar Energy Capsule":"🚀","Quantum Reality Shard":"🔷","Robotic Treasure Arm":"🦾","Galactic Emperor Badge":"🛡️","AI Fortune Assistant":"🤝","Omega Reactor":"☢️","Universal Data Crystal":"💿","Excalibur of Fortune":"⚔️","Crown of the Immortal":"👑","Heart of the Universe":"💖","The Golden Singularity":"🌟","God's Treasure Vault":"🏦","Eternal Phoenix Crown":"🔥","The First Dragon Egg":"🥚","Infinity Treasure Key":"🗝️","Celestial Emperor's Throne":"🪑","The Last Wish Crystal":"🔮","Absolute Fortune Relic":"🏆","World Ender Artifact":"🌋","Divine Time Machine":"🕰️","Omniscient Eye":"👁️","The Millionaire's Soul":"💫","Eternal Cosmos Stone":"🪐","Reality Breaker Crown":"💥","The Creator's Treasure":"🌍","Absolute Zero Diamond":"❄️","The Ultimate Fortune":"♾️","The Forgotten One":"🎁","Golden Billionaire":"🎁","The Immortal Merchant":"🎁","Lucky Number 777":"🎁","Chest Destroyer":"🎁" };
 
 function getRarityName(r) { const map = { 0: 'Common', 1: 'Uncommon', 2: 'Rare', 3: 'Epic', 4: 'Legendary', 5: 'Mythic' }; return map[r] || r; }
@@ -404,7 +410,7 @@ document.querySelectorAll('.tab').forEach(t => { t.onclick = () => { document.qu
 async function refreshTab(){ 
   if (currentTab === 'inventory') await fetchInventory(); 
   else if (currentTab === 'serials') await fetchSerialCollection(); 
-  else if (currentTab === 'shop') await fetchShop(); 
+  // REMOVED SHOP FROM AUTO-REFRESH TO PREVENT FLICKER
   else if (currentTab === 'history') await fetchHistory(); 
   else if (currentTab === 'prestige') await fetchPrestige(); 
   else if (currentTab === 'market') await fetchMarket(); 
@@ -546,31 +552,73 @@ async function purgeSerials() { if(confirm("⚠️ WARNING: This will remove ALL
 async function recoverSerials() { if(confirm("This will add ALL missing Serial items to your inventory. Are you sure?")) { const d = await (await fetch('/api/recover-serials',{method:'POST'})).json(); toast(d.message, true); serialHistory = {}; tick(); refreshTab(); } }
 async function claimSerialReward() { const d = await (await fetch('/api/claim-serial-reward',{method:'POST'})).json(); if(d.error) { toast(d.error, false); return; } toast(d.message, true, true); tick(); }
 
-// NEW: SHOP & BOX FUNCTIONS
+// ================= NEW: OPTIMIZED SHOP & BOX FUNCTIONS =================
+
 async function fetchShop() {
-    const d = await (await fetch('/api/shop')).json();
+    // Fetch shop items + all box info in parallel (one burst, cached afterwards)
+    const [shopRes, ...boxRes] = await Promise.all([
+        fetch('/api/shop').then(r => r.json()),
+        ...['Ancient','Royal','Celestial','Divine','Forbidden'].map(b =>
+            fetch(`/api/box-info?boxType=${b}`).then(r => r.json()).then(info => ({box: b, info})))
+    ]);
+
+    shopDataCache = shopRes;
+    boxInfoCache = {};
+    boxRes.forEach(x => boxInfoCache[x.box] = x.info);
+
+    // Store when the shop will refresh (for the countdown)
+    shopNextRefreshTs = Date.now() + (shopRes.refreshIn || 0) * 1000;
+
     document.getElementById('shopShards').textContent = playerSoulShards;
-    document.getElementById('shopRefreshTimer').textContent = fmtTime(d.refreshIn);
-    
-    const list = document.getElementById('shopItemList'); list.innerHTML = '';
-    d.items.forEach(item => {
+
+    // Render shop items
+    const list = document.getElementById('shopItemList');
+    list.innerHTML = '';
+    (shopRes.items || []).forEach(item => {
         const div = document.createElement('div'); div.className = 'shop-item';
         div.innerHTML = `<h4>${item.name}</h4><p>${item.description}</p><p class="price-tag">${item.priceShards} 💎</p><p class="stock-tag">Stock: ${item.stock}/${item.maxStock}</p><button class="btn-shop" onclick="buyShopItem('${item.id}')" ${item.stock === 0 ? 'disabled' : ''}>${item.stock === 0 ? 'Sold Out' : 'Buy'}</button>`;
         list.appendChild(div);
     });
-    
+
+    // Render boxes
     const boxList = document.getElementById('boxList'); boxList.innerHTML = '';
-    const boxes = ['Ancient', 'Royal', 'Celestial', 'Divine', 'Forbidden'];
-    for (const box of boxes) {
-        const info = await (await fetch(`/api/box-info?boxType=${box}`)).json();
+    ['Ancient','Royal','Celestial','Divine','Forbidden'].forEach(box => {
+        const info = boxInfoCache[box]; if (!info) return;
         const div = document.createElement('div'); div.className = 'box-item';
         div.innerHTML = `<h4>${box} Box</h4><p class="price-tag">${info.price} 💎</p><p style="color:#40c057;">Serial Chance: ${info.serialChance.toFixed(2)}%</p><p class="pity-tag">Pity: ${info.currentPity}/${info.pityThreshold}</p><p style="color:#777;">Daily: ${info.dailyLimit}/10</p><button class="btn-box" onclick="openBox('${box}')" ${info.dailyLimit >= 10 ? 'disabled' : ''}>${info.dailyLimit >= 10 ? 'Limit Reached' : 'Open'}</button>`;
         boxList.appendChild(div);
-    }
+    });
+
+    startShopTimer();
 }
 
-async function buyShopItem(itemId) { const d = await (await fetch(`/api/buy-shop-item?itemId=${itemId}`, {method:'POST'})).json(); if (d.error) { toast(d.error, false); return; } toast(d.message, true); tick(); fetchShop(); }
-async function openBox(boxType) { const d = await (await fetch(`/api/open-box?boxType=${boxType}`, {method:'POST'})).json(); if (d.error) { toast(d.error, false); return; } toast(d.message, true, d.isSerial); if (d.isSerial) showSerialModal(d.item); tick(); fetchShop(); }
+function startShopTimer() {
+    if (shopTimerRunning) return;
+    shopTimerRunning = true;
+    setInterval(() => {
+        if (currentTab !== 'shop') return;
+        const remaining = Math.max(0, Math.floor((shopNextRefreshTs - Date.now()) / 1000));
+        document.getElementById('shopRefreshTimer').textContent = fmtTime(remaining);
+        if (remaining <= 0) { shopNextRefreshTs = Date.now() + 24*3600*1000; fetchShop(); } // auto-refresh when expired
+    }, 1000);
+}
+
+async function buyShopItem(itemId) { 
+    const d = await (await fetch(`/api/buy-shop-item?itemId=${itemId}`, {method:'POST'})).json(); 
+    if (d.error) { toast(d.error, false); return; } 
+    toast(d.message, true); 
+    playerSoulShards = d.newShards; 
+    tick(); fetchShop(); 
+}
+
+async function openBox(boxType) { 
+    const d = await (await fetch(`/api/open-box?boxType=${boxType}`, {method:'POST'})).json(); 
+    if (d.error) { toast(d.error, false); return; } 
+    toast(d.message, true, d.isSerial); 
+    if (d.isSerial) showSerialModal(d.item); 
+    playerSoulShards = d.newShards; 
+    tick(); fetchShop(); 
+}
 
 async function openChest(){ const btn = document.getElementById('chestBtn'); btn.classList.remove('shake'); void btn.offsetWidth; btn.classList.add('shake'); const res = await fetch('/api/open',{method:'POST'}); const d = await res.json(); if(d.error){ toast(d.error,false); return; } const it = d.item; if(it.isSerial) { showSerialModal(it); serialHistory = {}; } else toast(`✨ ${iconFor(it)} [${getRarityName(it.rarity)}] ${it.name}!`); refreshTab(); }
 async function equipItem(i, ev){ const d = await (await fetch(`/api/equip/${i}`,{method:'POST'})).json(); if(d.error){ toast(d.error,false); return; } toast(d.message); await fetchInventory(); tick(); }
